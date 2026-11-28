@@ -1,8 +1,9 @@
 "use client";
 /**
- * Classic MMORPG World Chatbox overlay for /world (Roadmap v4 — Fase E).
- * Messages are checked by the Indonesian profanity filter on the server AND pop up
- * as live overhead speech bubbles above the speaker's pixel character in Phaser!
+ * Classic MMORPG World Chatbox overlay for /world (Roadmap v4 Fase E + v5 Fase I).
+ * - Docks seamlessly on the right side (expands from the always-visible minimized Mini-Chat)
+ * - Auto-focuses input on open for 1-tap direct chatting
+ * - Clicking any member name opens their In-World Profile Modal instead of leaving /world
  */
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -24,21 +25,32 @@ export function WorldChatBox({
   signedIn,
   onSend,
   onClose,
+  onSelectProfile,
+  autoFocus = true,
 }: {
   messages: WorldChatMessage[];
   signedIn: boolean;
   onSend: (text: string) => Promise<{ ok: true } | { ok: false; error: string }>;
   onClose: () => void;
+  onSelectProfile?: (handle: string) => void;
+  autoFocus?: boolean;
 }) {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const el = logRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages.length]);
+
+  useEffect(() => {
+    if (autoFocus && signedIn) {
+      inputRef.current?.focus();
+    }
+  }, [autoFocus, signedIn]);
 
   const submit = async (text: string) => {
     const clean = text.trim();
@@ -56,7 +68,7 @@ export function WorldChatBox({
   };
 
   return (
-    <div className="pixel-frame pointer-events-auto absolute inset-x-2 bottom-[118px] z-30 mx-auto w-[calc(100%-16px)] max-w-[380px] rounded-xl bg-[#FFF8EA] p-2.5 shadow-lg sm:bottom-[96px]">
+    <div className="pixel-frame pointer-events-auto absolute inset-x-2 bottom-[114px] z-30 mx-auto w-[calc(100%-16px)] max-w-[370px] rounded-xl bg-[#FFF8EA] p-2.5 shadow-xl sm:inset-x-auto sm:bottom-[96px] sm:right-3 sm:mx-0 sm:w-[340px]">
       {/* Header */}
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
@@ -68,16 +80,17 @@ export function WorldChatBox({
         <button
           type="button"
           onClick={() => { void sfx.select(); onClose(); }}
-          className="rounded border border-[#2b1d17] bg-white px-1.5 py-0.5 text-[10px] font-bold text-[#241917]"
+          title="Minimize ke pojok kanan"
+          className="rounded border border-[#2b1d17] bg-white px-2 py-0.5 text-[10px] font-bold text-[#241917] hover:bg-[#EFE1C4]"
         >
-          ✕
+          ▼ Mini
         </button>
       </div>
 
       {/* MMORPG Message Log */}
       <div
         ref={logRef}
-        className="h-36 overflow-y-auto rounded-lg border-2 border-[#2b1d17] bg-[#241917] px-2.5 py-2 font-mono text-[11px] leading-snug text-[#FFF8EA] space-y-1.5"
+        className="h-36 space-y-1.5 overflow-y-auto rounded-lg border-2 border-[#2b1d17] bg-[#241917] px-2.5 py-2 font-mono text-[11px] leading-snug text-[#FFF8EA]"
       >
         {messages.length === 0 ? (
           <p className="text-neutral-400">
@@ -99,9 +112,19 @@ export function WorldChatBox({
             ) : (
               <div key={m.id} className="break-words">
                 <span className="text-neutral-400">[{timeWib(m.createdAt)}]</span>{" "}
-                <Link href={`/u/${m.handle}`} className="font-bold text-hg-yellow hover:underline">
-                  {m.displayName.split(" ")[0]}
-                </Link>
+                {onSelectProfile ? (
+                  <button
+                    type="button"
+                    onClick={() => onSelectProfile(m.handle)}
+                    className="font-bold text-hg-yellow hover:underline"
+                  >
+                    {m.displayName.split(" ")[0]}
+                  </button>
+                ) : (
+                  <Link href={`/u/${m.handle}`} className="font-bold text-hg-yellow hover:underline">
+                    {m.displayName.split(" ")[0]}
+                  </Link>
+                )}
                 <span className="text-[10px] text-hg-orange"> (Lv{m.level})</span>:{" "}
                 <span>{m.text}</span>
               </div>
@@ -135,6 +158,7 @@ export function WorldChatBox({
             className="flex gap-1.5"
           >
             <input
+              ref={inputRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               maxLength={140}

@@ -74,6 +74,7 @@ export interface GameOptions {
   onStudioModeResolved?(mode: "yoga" | "dine"): void;
   onControlMode?(mode: "manual" | "auto"): void;
   onLocalMove?(payload: LiveMovePayload): void;
+  onSceneChange?(scene: SceneKey): void;
   onReady?(): void;
 }
 
@@ -168,6 +169,7 @@ class WorldScene extends Phaser.Scene {
   lastCounts = "";
   manualInput = { dx: 0, dy: 0 };
   manualUntil = 0;
+  portalCooldownUntil = 0;
   controlMode: "auto" | "manual" = "auto";
   remoteTargets = new Map<string, { scene: SceneKey; x: number; y: number; facing: 1 | -1; moving: boolean; until: number }>();
 
@@ -297,6 +299,12 @@ class WorldScene extends Phaser.Scene {
       const memberHit = over.find((o) => o.getData("memberId"));
       if (memberHit) {
         this.opts.onSelect(memberHit.getData("memberId") as string);
+        return;
+      }
+      const portalHit = over.find((o) => o.getData("portalDest"));
+      if (portalHit) {
+        this.opts.onSelect(null);
+        this.enterPortal(portalHit.getData("portalDest") as SceneKey);
         return;
       }
       const poiHit = over.find((o) => o.getData("poiKey"));
@@ -691,6 +699,7 @@ class WorldScene extends Phaser.Scene {
 
     // ── 4. Zombies, Run! Club Upgrade Props & NIKELAND Live Event Glow ────────
     this.drawClubUpgrades(g);
+    this.drawPortalMarkers(g);
 
     // ── 5. Warm Night Lamps ───────────────────────────────────────────────────
     this.setupNightLamps(g);
@@ -1044,6 +1053,105 @@ class WorldScene extends Phaser.Scene {
     }
   }
 
+  /** Interactive physical doorway & staircase portal markers (walk into them OR tap to switch floors!). */
+  private drawPortalMarkers(g: SceneGrid) {
+    const entries = Object.entries(g.portals) as [SceneKey, { x: number; y: number }][];
+    for (const [dest, tile] of entries) {
+      const { sx, sy } = this.project(g, tile.x, tile.y);
+      const glow = this.addStatic(
+        this.add.ellipse(sx, sy + 2, 24, 11, 0xff5f0e, 0.32).setDepth(-492),
+      );
+      this.addSceneTween({ targets: glow, alpha: 0.62, scaleX: 1.12, duration: 850, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+
+      const label =
+        this.current === "street" && dest === "floor1"
+          ? "🚪 Masuk Lt.1"
+          : this.current === "floor1" && dest === "street"
+            ? "🚪 Teras"
+            : dest === "floor2"
+              ? "🪜 Naik Lt.2"
+              : "🪜 Turun Lt.1";
+
+      const tag = this.addStatic(
+        this.add.text(sx, sy - 16, label, {
+          fontFamily: "monospace",
+          fontSize: "7px",
+          fontStyle: "bold",
+          color: "#FFF8EA",
+          backgroundColor: "#241917dd",
+          padding: { x: 4, y: 2 },
+        })
+          .setOrigin(0.5, 1)
+          .setResolution(this.textRes)
+          .setDepth(2250)
+          .setInteractive({ useHandCursor: true })
+          .setData("portalDest", dest),
+      );
+      this.addSceneTween({ targets: tag, y: tag.y - 2.5, duration: 900, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+    }
+  }
+
+  private findArrivalTile(dest: SceneKey, from: SceneKey): { x: number; y: number } {
+    const gDest = this.world.scenes[dest];
+    const arrivalPortal = gDest.portals[from];
+    if (!arrivalPortal) return this.findOpenTile(gDest);
+    // Prefer a walkable tile 2 steps away from the portal so we don't immediately re-trigger return
+    const candidates: { x: number; y: number; dist: number }[] = [];
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        const tx = arrivalPortal.x + dx;
+        const ty = arrivalPortal.y + dy;
+        const d = Math.hypot(dx, dy);
+        if (d >= 1.4 && inBounds(gDest, { x: tx, y: ty }) && gDest.walkable[ty][tx]) {
+          candidates.push({ x: tx, y: ty, dist: d });
+        }
+      }
+    }
+    candidates.sort((a, b) => a.dist - b.dist);
+    return candidates[0] ?? arrivalPortal;
+  }
+
+  private enterPortal(dest: SceneKey) {
+    if (dest === this.current) return;
+    const from = this.current;
+    this.portalCooldownUntil = Date.now() + 1800;
+    const me = this.opts.members.find((m) => m.isMe);
+    if (me) {
+      const a = this.agents.find((x) => x.memberId === me.id);
+      if (a) {
+        const spot = this.findArrivalTile(dest, from);
+        a.scene = dest;
+        a.x = spot.x;
+        a.y = spot.y;
+        a.path = [];
+        a.mode = "use";
+        a.timer = 0.8;
+        a.bubble = {
+          text:
+            dest === "floor1" && from === "street"
+              ? "🚪 Masuk Lt.1"
+              : dest === "floor2"
+                ? "🪜 Naik ke Lt.2"
+                : dest === "street"
+                  ? "☀️ Keluar Teras"
+                  : "🪜 Turun ke Lt.1",
+          ttl: 2.2,
+        };
+        this.opts.onLocalMove?.({
+          userId: a.memberId,
+          scene: dest,
+          x: a.x,
+          y: a.y,
+          facing: a.facing === -1 ? -1 : 1,
+          moving: false,
+        });
+      }
+    }
+    this.setCurrent(dest);
+    this.centerOnMeImmediate(false);
+    this.opts.onSceneChange?.(dest);
+  }
+
   private spawnSteamSource(x: number, y: number, depth: number) {
     for (let i = 0; i < 3; i++) {
       const dot = this.addStatic(this.add.rectangle(x, y, 2, 2, 0xfffdf7, 0.65).setDepth(depth));
@@ -1299,6 +1407,15 @@ class WorldScene extends Phaser.Scene {
           a.facing = dx !== 0 ? (dx > 0 ? 1 : -1) : (dy > 0 ? 1 : -1);
           a.mode = "walk";
           a.path = [];
+          // Check physical portal transition (Teras glass door <-> Lt.1 <-> Lt.2 stairs)
+          if (now >= this.portalCooldownUntil) {
+            const portalEntries = Object.entries(gCur.portals) as [SceneKey, { x: number; y: number }][];
+            const hitPortal = portalEntries.find(([, pt]) => Math.hypot(a.x - pt.x, a.y - pt.y) <= 1.05);
+            if (hitPortal) {
+              this.enterPortal(hitPortal[0]);
+              continue;
+            }
+          }
           this.opts.onLocalMove?.({
             userId: a.memberId,
             scene: a.scene,

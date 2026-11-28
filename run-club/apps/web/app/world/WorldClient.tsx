@@ -15,6 +15,7 @@ import { connectWorldRealtime, type WorldRealtimeHandle } from "@/lib/realtime/w
 import { trackEvent } from "@/lib/telemetry/client";
 import { SCENES, type SceneKey } from "@/lib/world/layout";
 import { dayPhase, wibHour } from "@/lib/world/agents";
+import { ProfileModal } from "./ProfileModal";
 import { WorldChatBox } from "./WorldChatBox";
 import { PoiPopup, WorldDrawer, type DrawerTab } from "./WorldDrawers";
 
@@ -66,6 +67,8 @@ export function WorldClient({
   const [counts, setCounts] = useState<Record<SceneKey, number>>({ street: 0, floor1: 0, floor2: 0 });
   const [clock, setClock] = useState("");
   const [worldReady, setWorldReady] = useState(false);
+  const [profileHandle, setProfileHandle] = useState<string | null>(null);
+  const [miniChatHidden, setMiniChatHidden] = useState(false);
 
   useEffect(() => {
     setMuted(sfx.isMuted());
@@ -241,6 +244,12 @@ export function WorldClient({
         onLocalMove: (payload) => {
           realtimeRef.current?.broadcastMove(payload);
         },
+        onSceneChange: (nextScene) => {
+          void sfx.select();
+          setScene(nextScene);
+          setSelected(null);
+          setSelectedPoi(null);
+        },
         onReady: () => {
           if (alive) setWorldReady(true);
         },
@@ -382,9 +391,9 @@ export function WorldClient({
   );
 
   return (
-    <div className="space-y-2.5">
-      {/* FULL-IMMERSIVE GAME VIEWPORT */}
-      <div className="pixel-frame relative h-[78dvh] min-h-[540px] w-full overflow-hidden rounded-xl bg-[#cfe4ce] sm:h-[76vh]">
+    <div className="space-y-2">
+      {/* FULL-IMMERSIVE GAME VIEWPORT (Zero vertical scroll on iPhone!) */}
+      <div className="pixel-frame relative h-[calc(100dvh-64px)] min-h-[460px] w-full overflow-hidden rounded-xl bg-[#cfe4ce] sm:h-[78vh] sm:min-h-[540px]">
         {/* Phaser Isometric Canvas */}
         <div
           ref={box}
@@ -414,12 +423,17 @@ export function WorldClient({
                 </Link>
                 <div className="min-w-0 flex-1 sm:min-w-[138px]">
                   <div className="flex items-center gap-1">
-                    <Link
-                      href={`/u/${meMember.handle}`}
-                      className="truncate font-pixel text-xs leading-none text-[#241917] hover:underline sm:text-sm"
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void sfx.select();
+                        setProfileHandle(meMember.handle);
+                      }}
+                      title="Buka profil kamu di dalam dunia"
+                      className="truncate text-left font-pixel text-xs leading-none text-[#241917] hover:underline sm:text-sm"
                     >
                       {meMember.name.split(" ")[0]}
-                    </Link>
+                    </button>
                     {meMember.weeklyRank && (
                       <span title={`Top #${meMember.weeklyRank} Minggu Ini`} className="text-xs leading-none">
                         {meMember.weeklyRank === 1 ? "🥇" : meMember.weeklyRank === 2 ? "🥈" : "🥉"}
@@ -523,6 +537,7 @@ export function WorldClient({
                 onClick={() => {
                   void sfx.select();
                   setMusicOpen(false);
+                  setMiniChatHidden(false);
                   setChatOpen((o) => {
                     if (!o) setUnreadChat(0);
                     return !o;
@@ -676,19 +691,92 @@ export function WorldClient({
           </div>
         )}
 
-        {/* LIVE MMORPG WORLD CHATBOX (with Indonesian profanity filter + overhead speech bubbles) */}
+        {/* LIVE MMORPG WORLD CHATBOX (docked on right, expands 1-tap from Mini-Chat!) */}
         {chatOpen && !drawer && (
           <WorldChatBox
             messages={chatMessages}
             signedIn={Boolean(meHandle)}
             onSend={sendChatMessage}
             onClose={() => setChatOpen(false)}
+            onSelectProfile={(handle) => {
+              void sfx.select();
+              setProfileHandle(handle);
+            }}
           />
+        )}
+
+        {/* ALWAYS-VISIBLE MINIMIZED RIGHT-SIDE MINI-CHAT TABLE (1-tap direct chat, zero dropdown hunt!) */}
+        {!chatOpen && !miniChatHidden && !drawer && !musicOpen && !selected && !selectedPoi && (
+          <div
+            className="pixel-frame pointer-events-auto absolute bottom-[114px] right-2 z-20 w-[168px] overflow-hidden rounded-xl bg-[#241917]/92 text-[#FFF8EA] shadow-lg backdrop-blur-[2px] sm:bottom-[96px] sm:right-3 sm:w-[232px]"
+            aria-label="Ringkasan World Chat"
+          >
+            <div className="flex items-center justify-between border-b border-white/15 bg-[#2b1d17] px-2 py-1">
+              <button
+                type="button"
+                onClick={() => {
+                  void sfx.select();
+                  setMusicOpen(false);
+                  setUnreadChat(0);
+                  setChatOpen(true);
+                }}
+                className="flex min-w-0 flex-1 items-center gap-1 text-left text-[10px] font-bold text-hg-yellow"
+              >
+                <span>💬 Chat</span>
+                {unreadChat > 0 && (
+                  <span className="rounded-full bg-hg-red px-1.5 text-[9px] font-black text-white">
+                    {unreadChat}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void sfx.select();
+                  setMiniChatHidden(true);
+                }}
+                title="Sembunyikan kotak chat mini"
+                aria-label="Sembunyikan chat mini"
+                className="rounded px-1 text-[10px] font-bold text-neutral-300 hover:bg-white/10"
+              >
+                −
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                void sfx.select();
+                setMusicOpen(false);
+                setUnreadChat(0);
+                setChatOpen(true);
+              }}
+              className="block w-full px-2 py-1.5 text-left hover:bg-white/5"
+            >
+              <div className="space-y-0.5 font-mono text-[10px] leading-tight">
+                {chatMessages.length === 0 ? (
+                  <p className="truncate text-neutral-300">Sapa pelari di sini...</p>
+                ) : (
+                  chatMessages.slice(-2).map((m) => (
+                    <p key={m.id} className="truncate">
+                      <span className="font-bold text-hg-yellow">
+                        {m.isAdminAnnouncement ? "📣" : m.displayName.split(" ")[0]}
+                      </span>
+                      : <span className="text-[#FFF8EA]/95">{m.text}</span>
+                    </p>
+                  ))
+                )}
+              </div>
+              <div className="mt-1.5 flex items-center justify-between rounded border border-white/25 bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-hg-yellow">
+                <span className="truncate">Ketik pesan...</span>
+                <span>▲</span>
+              </div>
+            </button>
+          </div>
         )}
 
         {/* ON-SCREEN VIRTUAL GAMEPAD (D-PAD) + AUTO-WALK STATUS (Bottom-Left) */}
         {meMember && showGamepad && !musicOpen && !chatOpen && !drawer && !selected && !selectedPoi && (
-          <div className="pointer-events-auto absolute bottom-[120px] left-2.5 z-20 flex flex-col items-center gap-1 select-none sm:bottom-[100px] sm:left-3">
+          <div className="pointer-events-auto absolute bottom-[114px] left-2 z-20 flex flex-col items-center gap-1 select-none sm:bottom-[96px] sm:left-3">
             <span
               className={`rounded-full border border-[#2b1d17] px-2 py-0.5 text-[9px] font-black tracking-wide shadow-sm ${
                 controlMode === "manual"
@@ -791,6 +879,10 @@ export function WorldClient({
               world={{ ...world, members }}
               onJumpMember={jumpToMember}
               onCheerMember={cheerMember}
+              onOpenProfile={(handle) => {
+                setDrawer(null);
+                setProfileHandle(handle);
+              }}
             />
           )}
 
@@ -804,14 +896,28 @@ export function WorldClient({
 
           {!drawer && !selectedPoi && selected && (
             <SpringPop className="pixel-frame-orange pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-xl bg-[#FFF8EA] p-3">
-              <Link href={`/u/${selected.handle}`} className="rounded-lg border-2 border-[#2b1d17] bg-[#EFE1C4] p-1.5 hover:brightness-95">
+              <button
+                type="button"
+                onClick={() => {
+                  void sfx.select();
+                  setProfileHandle(selected.handle);
+                }}
+                className="rounded-lg border-2 border-[#2b1d17] bg-[#EFE1C4] p-1.5 hover:brightness-95"
+              >
                 <Avatar avatar={selected.avatar} size={46} label={selected.name} />
-              </Link>
+              </button>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <Link href={`/u/${selected.handle}`} className="truncate font-pixel text-lg leading-none hover:underline">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void sfx.select();
+                      setProfileHandle(selected.handle);
+                    }}
+                    className="truncate text-left font-pixel text-lg leading-none hover:underline"
+                  >
                     {selected.name}
-                  </Link>
+                  </button>
                   {selected.weeklyRank && (
                     <span className="rounded border border-black bg-hg-yellow px-1.5 py-0.5 text-[10px] font-black text-[#241917]">
                       {selected.weeklyRank === 1 ? "🥇 TOP #1" : selected.weeklyRank === 2 ? "🥈 TOP #2" : "🥉 TOP #3"}
@@ -849,9 +955,16 @@ export function WorldClient({
                   </Link>
                 )}
                 <div className="flex items-center gap-2">
-                  <Link href={`/u/${selected.handle}`} className="pixel-btn rounded-md bg-hg-orange px-2.5 py-1 text-xs font-bold text-white">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void sfx.select();
+                      setProfileHandle(selected.handle);
+                    }}
+                    className="pixel-btn rounded-md bg-hg-orange px-2.5 py-1 text-xs font-bold text-white"
+                  >
                     Lihat Profil
-                  </Link>
+                  </button>
                   <button onClick={() => setSelected(null)} className="text-xs font-bold underline">Tutup</button>
                 </div>
               </div>
@@ -925,6 +1038,17 @@ export function WorldClient({
         </div>
       </div>
 
+      {profileHandle && (
+        <ProfileModal
+          handle={profileHandle}
+          onClose={() => setProfileHandle(null)}
+          onCheer={(memberId) => {
+            void sfx.cheer();
+            game.current?.cheerMember(memberId);
+          }}
+        />
+      )}
+
       {showLevelModal && meMember && hud.myLevel !== null && hud.myXp !== null && (
         <LevelUpModal
           level={hud.myLevel}
@@ -935,9 +1059,9 @@ export function WorldClient({
         />
       )}
 
-      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center text-xs text-neutral-600">
+      <div className="hidden flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center text-xs text-neutral-600 sm:flex">
         <span>
-          Pakai <b>Gamepad 🎮 / WASD</b> untuk jalan · Klik <b>kasir ORDER HERE!</b> (Lt.1) untuk Menu Kafe · Klik <b>karakter</b> untuk profil ·{" "}
+          Jalan ke <b>pintu kaca / tangga</b> untuk pindah lantai · Pakai <b>Gamepad 🎮 / WASD</b> · Klik <b>kasir ORDER HERE!</b> (Lt.1) untuk Menu Kafe ·{" "}
         </span>
         <a
           href={CAFE_MENU.googleMapsUrl}

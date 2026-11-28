@@ -34,20 +34,20 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     <html lang="id">
       <body className={`${sans.variable} ${pixel.variable} font-sans antialiased`}>
         <header className="border-b-4 border-black bg-hg-orange text-white">
-          <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2 sm:gap-x-4 sm:px-4 sm:py-3">
-            <Link href="/" className="font-pixel text-xl leading-none tracking-wide sm:text-2xl">HIGROUND <span className="text-hg-yellow">RUN CLUB</span></Link>
-            <nav className="ml-auto flex flex-wrap items-center gap-0.5 text-xs font-bold sm:gap-1 sm:text-sm">
-              <Link className="rounded px-2 py-1 hover:bg-black/15" href="/world">Dunia</Link>
-              <Link className="rounded px-2 py-1 hover:bg-black/15" href="/events">Event</Link>
-              {me && <Link className="rounded px-2 py-1 hover:bg-black/15" href="/create">Karakter</Link>}
-              {me && <Link className="rounded px-2 py-1 hover:bg-black/15" href="/share">IG Story</Link>}
-              {me && <Link className="rounded px-2 py-1 hover:bg-black/15" href={`/u/${me.handle}`}>Profil</Link>}
-              {me?.role === "admin" && <Link className="rounded px-2 py-1 hover:bg-black/15" href="/admin">Admin</Link>}
-              {staff && <Link className="rounded px-2 py-1 hover:bg-black/15" href="/admin/class">Class Mode</Link>}
+          <div className="mx-auto flex max-w-5xl flex-nowrap items-center gap-2 px-2.5 py-2 sm:gap-x-4 sm:px-4 sm:py-3">
+            <Link href="/" className="shrink-0 font-pixel text-base leading-none tracking-wide sm:text-2xl">HIGROUND <span className="text-hg-yellow">RUN CLUB</span></Link>
+            <nav className="ml-auto flex flex-nowrap items-center gap-0.5 overflow-x-auto whitespace-nowrap text-xs font-bold sm:gap-1 sm:text-sm">
+              <Link className="shrink-0 rounded px-2 py-1 hover:bg-black/15" href="/world">Dunia</Link>
+              <Link className="shrink-0 rounded px-2 py-1 hover:bg-black/15" href="/events">Event</Link>
+              {me && <Link className="shrink-0 rounded px-2 py-1 hover:bg-black/15" href="/create">Karakter</Link>}
+              {me && <Link className="shrink-0 rounded px-2 py-1 hover:bg-black/15" href="/share">IG Story</Link>}
+              {me && <Link className="shrink-0 rounded px-2 py-1 hover:bg-black/15" href={`/u/${me.handle}`}>Profil</Link>}
+              {me?.role === "admin" && <Link className="shrink-0 rounded px-2 py-1 hover:bg-black/15" href="/admin">Admin</Link>}
+              {staff && <Link className="shrink-0 rounded px-2 py-1 hover:bg-black/15" href="/admin/class">Class</Link>}
               {me ? (
-                <form action={logout}><button className="rounded px-2 py-1 hover:bg-black/15">Keluar</button></form>
+                <form action={logout} className="shrink-0"><button className="rounded px-2 py-1 hover:bg-black/15">Keluar</button></form>
               ) : (
-                <Link className="rounded bg-black px-3 py-1 hover:bg-black/80" href="/login">Masuk</Link>
+                <Link className="shrink-0 rounded bg-black px-3 py-1 hover:bg-black/80" href="/login">Masuk</Link>
               )}
             </nav>
           </div>
@@ -58,7 +58,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             Mode demo: data member dan lari di sini palsu dan hilang saat server restart. Isi env Supabase untuk data asli.
           </div>
         )}
-        <main className="mx-auto max-w-6xl px-4 py-4">{children}</main>
+        <main className="mx-auto max-w-6xl px-2 py-2 sm:px-4 sm:py-4">{children}</main>
       </body>
     </html>
   );

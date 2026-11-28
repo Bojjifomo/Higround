@@ -96,12 +96,15 @@ export function CharacterCreator({
   };
 
   return (
-    <form action={formAction} className="space-y-4">
+    <form
+      action={formAction}
+      className="flex h-[calc(100dvh-64px)] flex-col gap-2 overflow-hidden lg:h-auto lg:gap-4 lg:overflow-visible"
+    >
       <input type="hidden" name="avatar" value={JSON.stringify(avatar)} />
       <input type="hidden" name="next" value={nextPath} />
 
-      {/* Mascot guide bar */}
-      <div className="flex items-center gap-3 rounded-lg border-4 border-black bg-[#FFFDF7] p-3 shadow-[4px_4px_0_#111]">
+      {/* Mascot guide bar (desktop only so mobile keeps 100% space for preview + controls) */}
+      <div className="hidden items-center gap-3 rounded-lg border-4 border-black bg-[#FFFDF7] p-3 shadow-[4px_4px_0_#111] lg:flex">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={intervalsNote === "connected" ? "/assets/world/mascot/guide_cheer.png" : "/assets/world/mascot/guide_idle.png"}
@@ -116,21 +119,21 @@ export function CharacterCreator({
         </div>
       </div>
 
-      {/* Main SnowHex-inspired pixel creator frame */}
-      <div className="pixel-frame overflow-hidden rounded-xl bg-[#D9B88C] p-3 sm:p-4">
-        <div className="grid gap-4 lg:grid-cols-[1.05fr_1fr]">
-          {/* LEFT: Checkerboard Live Preview Stage */}
-          <div className="pixel-frame flex flex-col justify-between rounded-lg bg-[#F5E7CE] p-3">
+      {/* Main SnowHex-inspired pixel creator frame (Mobile: zero-scroll split-pane; Desktop: 2-column) */}
+      <div className="pixel-frame flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-[#D9B88C] p-2 sm:p-3 lg:block lg:p-4">
+        <div className="flex min-h-0 flex-1 flex-col gap-2 lg:grid lg:grid-cols-[1.05fr_1fr] lg:gap-4">
+          {/* TOP / LEFT: Checkerboard Live Preview Stage (Pinned on iPhone — never scrolls away!) */}
+          <div className="pixel-frame flex shrink-0 flex-col justify-between rounded-lg bg-[#F5E7CE] p-2 lg:p-3">
             {/* Top stage bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="rounded border-2 border-[#3B261C] bg-[#FFFDF7] px-2.5 py-0.5 font-pixel text-sm leading-tight">
-                {displayName} <span className="font-sans text-xs font-bold text-neutral-500">@{handle}</span>
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="truncate rounded border-2 border-[#3B261C] bg-[#FFFDF7] px-2 py-0.5 font-pixel text-xs leading-tight sm:text-sm">
+                {displayName} <span className="font-sans text-[11px] font-bold text-neutral-500">@{handle}</span>
               </div>
-              <div className="flex gap-1.5">
+              <div className="flex shrink-0 gap-1">
                 <button
                   type="button"
                   onClick={() => setFlip((f) => !f)}
-                  className="rounded border-2 border-[#3B261C] bg-[#FFFDF7] px-2.5 py-1 text-xs font-bold shadow-[2px_2px_0_#3B261C] hover:bg-hg-cream active:translate-y-[1px]"
+                  className="rounded border-2 border-[#3B261C] bg-[#FFFDF7] px-2 py-0.5 text-[11px] font-bold shadow-[2px_2px_0_#3B261C] hover:bg-hg-cream active:translate-y-[1px] lg:px-2.5 lg:py-1 lg:text-xs"
                   title="Putar arah karakter"
                 >
                   ⇄ Putar
@@ -138,7 +141,7 @@ export function CharacterCreator({
                 <button
                   type="button"
                   onClick={handleRandom}
-                  className="rounded border-2 border-[#3B261C] bg-hg-yellow px-2.5 py-1 text-xs font-bold shadow-[2px_2px_0_#3B261C] hover:brightness-95 active:translate-y-[1px]"
+                  className="rounded border-2 border-[#3B261C] bg-hg-yellow px-2 py-0.5 text-[11px] font-bold shadow-[2px_2px_0_#3B261C] hover:brightness-95 active:translate-y-[1px] lg:px-2.5 lg:py-1 lg:text-xs"
                   title="Acak karakter"
                 >
                   🎲 Acak
@@ -148,41 +151,53 @@ export function CharacterCreator({
 
             {/* Pixel checkerboard stage */}
             <div
-              className="relative my-3 flex min-h-[250px] flex-col items-center justify-center rounded-md border-4 border-[#5C3A28]"
+              className="relative my-1.5 flex h-[136px] flex-col items-center justify-center rounded-md border-3 border-[#5C3A28] sm:h-[160px] lg:my-3 lg:h-auto lg:min-h-[250px] lg:border-4"
               style={{
                 backgroundImage:
                   "repeating-conic-gradient(#EFE0C4 0% 25%, #E3CFAF 0% 50%)",
-                backgroundSize: "24px 24px",
+                backgroundSize: "20px 20px",
               }}
             >
               {/* Soft ground shadow + Kairosoft squash-and-stretch spring bounce! */}
               <div className="relative flex flex-col items-center">
                 <SpringBounce triggerKey={bounceTick}>
-                  <Avatar
-                    avatar={avatar}
-                    size={164}
-                    pose={pose}
-                    frame={frame}
-                    flip={flip}
-                    label={`Preview karakter ${displayName}`}
-                  />
+                  <div className="lg:hidden">
+                    <Avatar
+                      avatar={avatar}
+                      size={108}
+                      pose={pose}
+                      frame={frame}
+                      flip={flip}
+                      label={`Preview karakter ${displayName}`}
+                    />
+                  </div>
+                  <div className="hidden lg:block">
+                    <Avatar
+                      avatar={avatar}
+                      size={164}
+                      pose={pose}
+                      frame={frame}
+                      flip={flip}
+                      label={`Preview karakter ${displayName}`}
+                    />
+                  </div>
                 </SpringBounce>
-                <div className="-mt-3 h-4 w-28 rounded-full bg-black/20" />
+                <div className="-mt-2.5 h-3 w-20 rounded-full bg-black/20 lg:-mt-3 lg:h-4 lg:w-28" />
               </div>
 
-              <span className="absolute bottom-2 right-2 rounded border border-[#5C3A28] bg-[#FFFDF7]/90 px-2 py-0.5 font-pixel text-xs text-[#3B261C]">
-                PREVIEW: {POSES.find((p) => p.id === pose)?.label.toUpperCase()}
+              <span className="absolute bottom-1.5 right-1.5 rounded border border-[#5C3A28] bg-[#FFFDF7]/90 px-1.5 py-0.5 font-pixel text-[10px] text-[#3B261C] lg:bottom-2 lg:right-2 lg:px-2 lg:text-xs">
+                {POSES.find((p) => p.id === pose)?.label.toUpperCase()}
               </span>
             </div>
 
-            {/* Animation pose switcher */}
-            <div className="flex flex-wrap items-center justify-center gap-1.5">
+            {/* Animation pose switcher (single scrollable row on mobile) */}
+            <div className="flex items-center gap-1 overflow-x-auto pb-0.5 lg:flex-wrap lg:justify-center lg:gap-1.5">
               {POSES.map((p) => (
                 <button
                   key={p.id}
                   type="button"
                   onClick={() => { setPose(p.id); setFrame(0); }}
-                  className={`rounded border-2 border-[#3B261C] px-2.5 py-1 text-xs font-bold transition-colors ${
+                  className={`shrink-0 rounded border-2 border-[#3B261C] px-2 py-0.5 text-[11px] font-bold transition-colors lg:px-2.5 lg:py-1 lg:text-xs ${
                     pose === p.id
                       ? "bg-hg-orange text-white shadow-[2px_2px_0_#3B261C]"
                       : "bg-[#FFFDF7] text-[#3B261C] hover:bg-hg-cream"
@@ -194,19 +209,19 @@ export function CharacterCreator({
             </div>
           </div>
 
-          {/* RIGHT: Color Palette + Style Picker Grid */}
-          <div className="flex flex-col gap-3">
-            {/* Color Swatches Panel (SnowHex style with corner selection brackets!) */}
-            <div className="rounded-lg border-4 border-[#3B261C] bg-[#F5E7CE] p-3">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="font-pixel text-sm uppercase tracking-wide text-[#3B261C]">
+          {/* BOTTOM / RIGHT: Category Tabs + Color Swatches + Scrollable Style Picker */}
+          <div className="flex min-h-0 flex-1 flex-col gap-1.5 lg:gap-3">
+            {/* Compact Color Swatches Panel */}
+            <div className="shrink-0 rounded-lg border-3 border-[#3B261C] bg-[#F5E7CE] px-2.5 py-2 lg:border-4 lg:p-3">
+              <div className="mb-1.5 flex items-center justify-between lg:mb-2">
+                <span className="font-pixel text-xs uppercase tracking-wide text-[#3B261C] lg:text-sm">
                   {activeTab.colorLabel}
                 </span>
                 <span className="rounded border border-[#3B261C]/30 bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold">
                   {currentColor}
                 </span>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex gap-1.5 overflow-x-auto pb-0.5 lg:flex-wrap lg:gap-2">
                 {swatches.map((hex) => {
                   const selected = currentColor.toLowerCase() === hex.toLowerCase();
                   return (
@@ -216,17 +231,17 @@ export function CharacterCreator({
                       onClick={() => patch({ [activeTab.colorField]: hex } as Partial<NormalizedAvatar>)}
                       aria-label={`Pilih warna ${hex}`}
                       aria-pressed={selected}
-                      className={`relative h-9 w-9 rounded-md border-2 border-[#3B261C] transition-transform ${
-                        selected ? "scale-110 ring-2 ring-white shadow-[2px_2px_0_#3B261C]" : "hover:scale-105"
+                      className={`relative h-7 w-7 shrink-0 rounded-md border-2 border-[#3B261C] transition-transform lg:h-9 lg:w-9 ${
+                        selected ? "scale-105 ring-2 ring-white shadow-[2px_2px_0_#3B261C] lg:scale-110" : "hover:scale-105"
                       }`}
                       style={{ backgroundColor: hex }}
                     >
                       {selected && (
                         <>
-                          <span className="pointer-events-none absolute -left-1 -top-1 h-2 w-2 border-l-2 border-t-2 border-black" />
-                          <span className="pointer-events-none absolute -right-1 -top-1 h-2 w-2 border-r-2 border-t-2 border-black" />
-                          <span className="pointer-events-none absolute -bottom-1 -left-1 h-2 w-2 border-b-2 border-l-2 border-black" />
-                          <span className="pointer-events-none absolute -bottom-1 -right-1 h-2 w-2 border-b-2 border-r-2 border-black" />
+                          <span className="pointer-events-none absolute -left-0.5 -top-0.5 h-1.5 w-1.5 border-l-2 border-t-2 border-black lg:-left-1 lg:-top-1 lg:h-2 lg:w-2" />
+                          <span className="pointer-events-none absolute -right-0.5 -top-0.5 h-1.5 w-1.5 border-r-2 border-t-2 border-black lg:-right-1 lg:-top-1 lg:h-2 lg:w-2" />
+                          <span className="pointer-events-none absolute -bottom-0.5 -left-0.5 h-1.5 w-1.5 border-b-2 border-l-2 border-black lg:-bottom-1 lg:-left-1 lg:h-2 lg:w-2" />
+                          <span className="pointer-events-none absolute -bottom-0.5 -right-0.5 h-1.5 w-1.5 border-b-2 border-r-2 border-black lg:-bottom-1 lg:-right-1 lg:h-2 lg:w-2" />
                         </>
                       )}
                     </button>
@@ -235,10 +250,14 @@ export function CharacterCreator({
               </div>
             </div>
 
-            {/* Category Tabs + Visual Option Grid (like SnowHex Screenshot 3!) */}
-            <div className="flex-1 rounded-lg border-4 border-[#3B261C] bg-[#F5E7CE] p-3">
-              {/* Cozy folder-style tabs */}
-              <div role="tablist" aria-label="Kategori karakter" className="mb-3 flex flex-wrap gap-1">
+            {/* Category Tabs + Scrollable Visual Option Grid */}
+            <div className="flex min-h-0 flex-1 flex-col rounded-lg border-3 border-[#3B261C] bg-[#F5E7CE] p-2 lg:border-4 lg:p-3">
+              {/* Single-row horizontal folder tabs on mobile; wrapped on desktop */}
+              <div
+                role="tablist"
+                aria-label="Kategori karakter"
+                className="mb-2 flex shrink-0 gap-1 overflow-x-auto pb-0.5 lg:mb-3 lg:flex-wrap"
+              >
                 {TABS.map((t) => {
                   const active = tab === t.key;
                   return (
@@ -248,7 +267,7 @@ export function CharacterCreator({
                       role="tab"
                       aria-selected={active}
                       onClick={() => setTab(t.key)}
-                      className={`rounded-t-md border-2 border-[#3B261C] px-2.5 py-1 text-xs font-bold transition-all ${
+                      className={`shrink-0 rounded-t-md border-2 border-[#3B261C] px-2 py-1 text-[11px] font-bold transition-all lg:px-2.5 lg:text-xs ${
                         active
                           ? "bg-hg-orange text-white shadow-[2px_2px_0_#3B261C]"
                           : "bg-[#EAD4B0] text-[#3B261C] hover:bg-[#FFFDF7]"
@@ -261,21 +280,23 @@ export function CharacterCreator({
                 })}
               </div>
 
-              {/* Visual Tile Grid */}
-              <StyleOptionGrid tab={tab} avatar={avatar} onPatch={patch} />
+              {/* Internally scrollable Visual Tile Grid (so preview stays fixed!) */}
+              <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+                <StyleOptionGrid tab={tab} avatar={avatar} onPatch={patch} />
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Bottom Save Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border-4 border-black bg-[#FFFDF7] p-3 shadow-[4px_4px_0_#111]">
-        <p className="text-xs text-neutral-600">
+      {/* Bottom Save Bar (Always pinned under your thumb on iPhone!) */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border-3 border-black bg-[#FFFDF7] px-3 py-2 shadow-[3px_3px_0_#111] lg:border-4 lg:p-3 lg:shadow-[4px_4px_0_#111]">
+        <p className="hidden text-xs text-neutral-600 lg:block">
           Karakter kamu langsung dipakai di <b>Dunia Higround (/world)</b>, profil, dan papan member.
         </p>
-        <div className="flex items-center gap-2">
+        <div className="flex w-full items-center justify-end gap-2 lg:w-auto">
           {state && !state.ok && <span role="alert" className="text-xs font-bold text-hg-red">{state.message}</span>}
-          <Button disabled={pending} className="px-5 py-2 text-base font-pixel tracking-wide">
+          <Button disabled={pending} className="w-full py-2 font-pixel text-base tracking-wide lg:w-auto lg:px-5">
             {pending
               ? "Menyimpan..."
               : welcome
@@ -314,7 +335,7 @@ function StyleOptionGrid({
   const { field, options, crop, size } = configMap[tab];
 
   return (
-    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4">
+    <div className="grid grid-cols-4 gap-1.5 lg:grid-cols-3 lg:gap-2 xl:grid-cols-4">
       {options.map((opt) => {
         const selected = avatar[field] === opt.id;
         const previewAvatar: NormalizedAvatar = {
@@ -331,24 +352,24 @@ function StyleOptionGrid({
             type="button"
             onClick={() => onPatch({ [field]: opt.id } as Partial<NormalizedAvatar>)}
             aria-pressed={selected}
-            className={`relative flex flex-col items-center justify-between rounded-md border-2 p-2 text-center transition-all ${
+            className={`relative flex flex-col items-center justify-between rounded-md border-2 p-1 text-center transition-all lg:p-2 ${
               selected
-                ? "border-hg-orange bg-[#FFFDF7] shadow-[3px_3px_0_#FF5F0E]"
+                ? "border-hg-orange bg-[#FFFDF7] shadow-[2px_2px_0_#FF5F0E] lg:shadow-[3px_3px_0_#FF5F0E]"
                 : "border-[#5C3A28]/50 bg-[#EFE0C4] hover:border-[#3B261C] hover:bg-[#FFFDF7]"
             }`}
           >
             {selected && (
               <>
-                <span className="pointer-events-none absolute left-0.5 top-0.5 h-2 w-2 border-l-2 border-t-2 border-black" />
-                <span className="pointer-events-none absolute right-0.5 top-0.5 h-2 w-2 border-r-2 border-t-2 border-black" />
-                <span className="pointer-events-none absolute bottom-0.5 left-0.5 h-2 w-2 border-b-2 border-l-2 border-black" />
-                <span className="pointer-events-none absolute bottom-0.5 right-0.5 h-2 w-2 border-b-2 border-r-2 border-black" />
+                <span className="pointer-events-none absolute left-0.5 top-0.5 h-1.5 w-1.5 border-l-2 border-t-2 border-black lg:h-2 lg:w-2" />
+                <span className="pointer-events-none absolute right-0.5 top-0.5 h-1.5 w-1.5 border-r-2 border-t-2 border-black lg:h-2 lg:w-2" />
+                <span className="pointer-events-none absolute bottom-0.5 left-0.5 h-1.5 w-1.5 border-b-2 border-l-2 border-black lg:h-2 lg:w-2" />
+                <span className="pointer-events-none absolute bottom-0.5 right-0.5 h-1.5 w-1.5 border-b-2 border-r-2 border-black lg:h-2 lg:w-2" />
               </>
             )}
-            <div className="flex min-h-[52px] items-center justify-center">
-              <Avatar avatar={previewAvatar} size={size} crop={crop} label={opt.label} />
+            <div className="flex min-h-[42px] items-center justify-center lg:min-h-[52px]">
+              <Avatar avatar={previewAvatar} size={Math.round(size * 0.82)} crop={crop} label={opt.label} />
             </div>
-            <span className="mt-1 line-clamp-1 text-[11px] font-bold leading-tight text-[#3B261C]">
+            <span className="mt-0.5 line-clamp-1 text-[10px] font-bold leading-tight text-[#3B261C] lg:mt-1 lg:text-[11px]">
               {opt.label}
             </span>
           </button>

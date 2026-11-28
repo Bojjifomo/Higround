@@ -1,4 +1,5 @@
 "use client";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { initTelemetry, reportClientError, trackEvent } from "@/lib/telemetry/client";
 
@@ -10,6 +11,7 @@ interface BeforeInstallPromptEvent extends Event {
 const DISMISS_KEY = "hg_pwa_banner_dismissed_v1";
 
 export function PwaAndTelemetry() {
+  const pathname = usePathname();
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [iosHint, setIosHint] = useState(false);
   const [dismissed, setDismissed] = useState(true);
@@ -83,7 +85,7 @@ export function PwaAndTelemetry() {
     dismiss();
   };
 
-  if (dismissed || (!deferredPrompt && !iosHint)) return null;
+  if (dismissed || (!deferredPrompt && !iosHint) || pathname === "/world" || pathname === "/create") return null;
 
   return (
     <div className="border-b-2 border-[#2b1d17] bg-[#241917] px-3 py-1.5 text-[11px] text-[#FFF8EA]">

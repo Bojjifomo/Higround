@@ -17,13 +17,13 @@ export default async function CreateCharacterPage({
   const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/world";
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2 lg:space-y-4">
       {isWelcome && (
-        <div className="mx-auto max-w-lg">
+        <div className="mx-auto hidden max-w-lg lg:block">
           <OnboardingStepper step={3} />
         </div>
       )}
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <div className="hidden flex-wrap items-baseline justify-between gap-2 lg:flex">
         <div>
           <p className="text-xs font-bold uppercase tracking-widest text-hg-orange">Higround Character Studio</p>
           <h1 className="font-pixel text-3xl leading-none">

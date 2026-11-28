@@ -162,12 +162,14 @@ export function WorldDrawer({
   world,
   onJumpMember,
   onCheerMember,
+  onOpenProfile,
 }: {
   tab: Exclude<DrawerTab, null>;
   onClose: () => void;
   world: WorldView;
   onJumpMember: (m: WorldMember) => void;
   onCheerMember: (m: WorldMember) => void;
+  onOpenProfile?: (handle: string) => void;
 }) {
   const [claimedKey, setClaimedKey] = useState<string | null>(null);
   const [confirmRedeemKey, setConfirmRedeemKey] = useState<string | null>(null);
@@ -269,9 +271,13 @@ export function WorldDrawer({
                   const medal = rank === 1 ? "🥇" : rank === 2 ? "🥈" : "🥉";
                   const bg = rank === 1 ? "bg-[#FFF4CC] border-[#D97706]" : rank === 2 ? "bg-[#F3F4F6] border-neutral-500" : "bg-[#FDE8D7] border-[#B45309]";
                   return (
-                    <Link
+                    <button
+                      type="button"
                       key={entry.handle}
-                      href={`/u/${entry.handle}`}
+                      onClick={() => {
+                        void sfx.select();
+                        onOpenProfile?.(entry.handle);
+                      }}
                       className={`flex flex-col items-center rounded-xl border-2 p-2 text-center shadow-[2px_2px_0_#111] transition-transform hover:-translate-y-0.5 ${bg} ${
                         rank === 1 ? "pb-3 pt-3" : "pb-2 pt-2"
                       }`}
@@ -286,7 +292,7 @@ export function WorldDrawer({
                       <span className="rounded bg-[#241917] px-1.5 py-0.5 font-mono text-[11px] font-bold text-hg-yellow">
                         {km(entry.weekKm)} km
                       </span>
-                    </Link>
+                    </button>
                   );
                 })}
               </div>
@@ -303,9 +309,13 @@ export function WorldDrawer({
                 <ol className="divide-y divide-[#EFE1C4] rounded-lg border-2 border-[#2b1d17] bg-white">
                   {world.weeklyLeaders.map((l, i) => (
                     <li key={l.handle}>
-                      <Link
-                        href={`/u/${l.handle}`}
-                        className="flex items-center gap-2.5 px-3 py-2 transition-colors hover:bg-[#FFF8EA]"
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void sfx.select();
+                          onOpenProfile?.(l.handle);
+                        }}
+                        className="flex w-full items-center gap-2.5 px-3 py-2 text-left transition-colors hover:bg-[#FFF8EA]"
                       >
                         <span className={`w-6 text-center font-pixel text-base ${i < 3 ? "text-hg-orange" : "text-neutral-500"}`}>
                           {i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i + 1}`}
@@ -321,7 +331,7 @@ export function WorldDrawer({
                           {km(l.weekKm)} km
                         </span>
                         <span className="text-xs font-bold text-hg-orange">→</span>
-                      </Link>
+                      </button>
                     </li>
                   ))}
                 </ol>
@@ -773,14 +783,28 @@ export function WorldDrawer({
           <ul className="divide-y divide-[#EFE1C4] rounded-lg border-2 border-[#2b1d17] bg-white">
             {world.members.map((m) => (
               <li key={m.id} className="flex items-center gap-2.5 px-3 py-2">
-                <Link href={`/u/${m.handle}`} className="shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void sfx.select();
+                    onOpenProfile?.(m.handle);
+                  }}
+                  className="shrink-0"
+                >
                   <Avatar avatar={m.avatar} size={34} label={m.name} />
-                </Link>
+                </button>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1 truncate font-bold leading-tight">
-                    <Link href={`/u/${m.handle}`} className="truncate hover:underline">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void sfx.select();
+                        onOpenProfile?.(m.handle);
+                      }}
+                      className="truncate text-left hover:underline"
+                    >
                       {m.name}
-                    </Link>
+                    </button>
                     {m.weeklyRank && (
                       <span title={`Top #${m.weeklyRank} Minggu Ini`}>
                         {m.weeklyRank === 1 ? "🥇" : m.weeklyRank === 2 ? "🥈" : "🥉"}
@@ -813,12 +837,16 @@ export function WorldDrawer({
                   >
                     Cari
                   </button>
-                  <Link
-                    href={`/u/${m.handle}`}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void sfx.select();
+                      onOpenProfile?.(m.handle);
+                    }}
                     className="pixel-btn rounded bg-hg-orange px-2 py-1 text-[11px] font-bold text-white"
                   >
                     Profil
-                  </Link>
+                  </button>
                 </div>
               </li>
             ))}
