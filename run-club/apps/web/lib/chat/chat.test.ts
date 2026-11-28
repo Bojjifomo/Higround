@@ -17,13 +17,14 @@ describe("Indonesian profanity filter", () => {
       "Santai dulu habis lari 10k, ngopi coklat panas asik nih",
       "Analisis pace minggu ini makin kencang ya",
       "Cukup 5 km dulu hari ini buat recovery",
+      "Kopi susu manis pas banget habis lari",
     ];
     for (const msg of cleanMessages) {
       expect(checkProfanity(msg).ok, `Should allow: ${msg}`).toBe(true);
     }
   });
 
-  it("blocks Indonesian swear words, leetspeak, stretched letters, and spaced bypasses", () => {
+  it("blocks Indonesian swear words, leetspeak, stretched letters, compounds, and spaced bypasses", () => {
     const badMessages = [
       "dasar anjing lo",
       "g0bl0k banget sih",
@@ -32,6 +33,12 @@ describe("Indonesian profanity filter", () => {
       "a n j i n g",
       "t0l0l banget",
       "f*u*c*k off",
+      "peler",
+      "p3l3r banget",
+      "p e l e r",
+      "pelerlu",
+      "colmek",
+      "dasarkontol",
     ];
     for (const msg of badMessages) {
       expect(checkProfanity(msg).ok, `Should block: ${msg}`).toBe(false);

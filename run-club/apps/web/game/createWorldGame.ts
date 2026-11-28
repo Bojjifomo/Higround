@@ -74,6 +74,7 @@ export interface GameOptions {
   onStudioModeResolved?(mode: "yoga" | "dine"): void;
   onControlMode?(mode: "manual" | "auto"): void;
   onLocalMove?(payload: LiveMovePayload): void;
+  onReady?(): void;
 }
 
 const MASCOT_ID = "__mascot__";
@@ -146,6 +147,7 @@ class WorldScene extends Phaser.Scene {
   current: SceneKey = "street";
   studioOverride: StudioModeOverride = "auto";
   statics: Phaser.GameObjects.GameObject[] = [];
+  sceneTweens: Phaser.Tweens.Tween[] = [];
   steam: SteamPuff[] = [];
   trails: TrailDot[] = [];
   trailCooldown = new Map<string, number>();
@@ -191,6 +193,10 @@ class WorldScene extends Phaser.Scene {
     return this.studioOverride;
   }
 
+  private get textRes(): number {
+    return this.game.renderer.type === Phaser.CANVAS ? 1 : 2;
+  }
+
   private clampCamera() {
     const g = this.world.scenes[this.current];
     const top = this.corner(g, 0, 0);
@@ -234,7 +240,7 @@ class WorldScene extends Phaser.Scene {
       color: "#FFF8EA",
       backgroundColor: "#241917",
       padding: { x: 5, y: 3 },
-    }).setDepth(1e6).setVisible(false).setResolution(2);
+    }).setDepth(1e6).setVisible(false).setResolution(this.textRes);
 
     this.overlay = this.add.rectangle(0, 0, 10, 10, 0xffffff, 0).setOrigin(0).setScrollFactor(0).setDepth(2e6);
     this.drawScene();
@@ -303,7 +309,24 @@ class WorldScene extends Phaser.Scene {
     });
     this.input.on("pointerupoutside", resetDrag);
     this.input.on("gameout", resetDrag);
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+    };
+    const onContextRestored = () => {
+      if (this.sys?.isActive()) {
+        this.drawScene();
+        this.applyDayPhase();
+      }
+    };
     canvas?.addEventListener("touchcancel", resetDrag);
+    canvas?.addEventListener("webglcontextlost", onContextLost);
+    canvas?.addEventListener("webglcontextrestored", onContextRestored);
+    this.events.once(Phaser.Scenes.Events.DESTROY, () => {
+      canvas?.removeEventListener("touchcancel", resetDrag);
+      canvas?.removeEventListener("webglcontextlost", onContextLost);
+      canvas?.removeEventListener("webglcontextrestored", onContextRestored);
+    });
+    this.opts.onReady?.();
   }
 
   private paintTexture(key: string, rows: string[], pal: Record<string, string>) {
@@ -392,7 +415,7 @@ class WorldScene extends Phaser.Scene {
       color: isMascot ? "#FFF8EA" : "#241917",
       backgroundColor: isMascot ? "#E0352B" : m?.isMe ? "#F7D046" : "#FFF8EAee",
       padding: { x: 3, y: 1 },
-    }).setOrigin(0.5, 1).setResolution(3);
+    }).setOrigin(0.5, 1).setResolution(this.textRes);
 
     const bubble = this.add.text(0, isMascot ? -49 : -46, "", {
       fontFamily: "monospace",
@@ -403,7 +426,7 @@ class WorldScene extends Phaser.Scene {
       padding: { x: 4, y: 2 },
       stroke: "#FF5F0E",
       strokeThickness: 1,
-    }).setOrigin(0.5, 1).setResolution(3).setVisible(false);
+    }).setOrigin(0.5, 1).setResolution(this.textRes).setVisible(false);
 
     const parts: Phaser.GameObjects.GameObject[] = [shadow, img, name, bubble];
     if (m?.isMe) {
@@ -425,7 +448,7 @@ class WorldScene extends Phaser.Scene {
         color: "#241917",
         backgroundColor: badgeBg,
         padding: { x: 2, y: 1 },
-      }).setOrigin(0.5, 1).setResolution(3);
+      }).setOrigin(0.5, 1).setResolution(this.textRes);
       parts.push(medalGlow, medalText);
       this.tweens.add({
         targets: [medalGlow, medalText],
@@ -462,6 +485,21 @@ class WorldScene extends Phaser.Scene {
     return o;
   }
 
+  private addSceneTween(config: Phaser.Types.Tweens.TweenBuilderConfig): Phaser.Tweens.Tween {
+    const tw = this.tweens.add(config);
+    this.sceneTweens.push(tw);
+    return tw;
+  }
+
+  private destroySpriteContainer(c: Phaser.GameObjects.Container | undefined) {
+    if (!c) return;
+    this.tweens.killTweensOf(c);
+    for (const child of c.list) {
+      this.tweens.killTweensOf(child);
+    }
+    c.destroy();
+  }
+
   private tileTextureFor(g: SceneGrid, x: number, y: number): string | null {
     const metresY = g.originY + (y + 0.5) * this.world.tileM;
     if (this.current === "street") {
@@ -479,6 +517,8 @@ class WorldScene extends Phaser.Scene {
   }
 
   drawScene() {
+    for (const tw of this.sceneTweens) tw.stop();
+    this.sceneTweens = [];
     for (const o of this.statics) o.destroy();
     for (const t of this.trails) t.dot.destroy();
     this.statics = [];
@@ -612,18 +652,18 @@ class WorldScene extends Phaser.Scene {
                 padding: { x: 4, y: 2 },
               })
                 .setOrigin(0.5, 1)
-                .setResolution(3)
+                .setResolution(this.textRes)
                 .setDepth(2400)
                 .setInteractive({ useHandCursor: true })
                 .setData("poiKey", "order_counter"),
             );
-            this.tweens.add({ targets: menuTag, y: menuTag.y - 3, duration: 750, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+            this.addSceneTween({ targets: menuTag, y: menuTag.y - 3, duration: 750, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
           } else {
             // Tiny floating golden interactive sparkle pin
             const pin = this.addStatic(
               this.add.circle(px, py - img.displayHeight * 0.88, 2.5, 0xf7d046, 0.92).setDepth(isWallMounted ? -840 : objDepth + 20),
             );
-            this.tweens.add({ targets: pin, y: pin.y - 3, alpha: 0.45, duration: 750, yoyo: true, repeat: -1 });
+            this.addSceneTween({ targets: pin, y: pin.y - 3, alpha: 0.45, duration: 750, yoyo: true, repeat: -1 });
           }
         }
 
@@ -933,7 +973,7 @@ class WorldScene extends Phaser.Scene {
         fontStyle: "bold",
         color: "#FFF8EA",
         align: "center",
-      }).setOrigin(0.5, 0.5).setResolution(3).setDepth(-994),
+      }).setOrigin(0.5, 0.5).setResolution(this.textRes).setDepth(-994),
     );
 
     // Crisp HIGROUND facade sign cleanly above the roofline (zero overlap!)
@@ -946,7 +986,7 @@ class WorldScene extends Phaser.Scene {
         color: "#FFF8EA",
         backgroundColor: "#FF5F0E",
         padding: { x: 5, y: 2 },
-      }).setOrigin(0.5, 1).setResolution(3).setDepth(-990),
+      }).setOrigin(0.5, 1).setResolution(this.textRes).setDepth(-990),
     );
   }
 
@@ -966,7 +1006,7 @@ class WorldScene extends Phaser.Scene {
         const bx = p1.sx + (p2.sx - p1.sx) * f;
         const by = p1.sy - 46 + (p2.sy - p1.sy) * f + Math.sin(f * Math.PI) * 7;
         const bulb = this.addStatic(this.add.circle(bx, by, 2.5, i % 2 === 0 ? 0xf7d046 : 0xff9b42, 0.95).setDepth(1e5 + 1));
-        this.tweens.add({ targets: bulb, alpha: 0.45, duration: 900 + i * 110, yoyo: true, repeat: -1 });
+        this.addSceneTween({ targets: bulb, alpha: 0.45, duration: 900 + i * 110, yoyo: true, repeat: -1 });
       }
     }
 
@@ -976,7 +1016,7 @@ class WorldScene extends Phaser.Scene {
       const bal = this.addStatic(
         this.add.image(bPos.sx, bPos.sy, "spr-upgrade_balloon").setOrigin(0.5, 0.95).setDepth(bPos.sy + 12),
       );
-      this.tweens.add({ targets: bal, y: bal.y - 5, duration: 1400, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+      this.addSceneTween({ targets: bal, y: bal.y - 5, duration: 1400, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
     }
 
     // Tier 4: Gleaming Golden Club Trophy Pedestal neatly placed at Floor 2 Run Club Lounge corner!
@@ -998,9 +1038,9 @@ class WorldScene extends Phaser.Scene {
           color: "#241917",
           backgroundColor: "#F7D046",
           padding: { x: 4, y: 2 },
-        }).setOrigin(0.5, 1).setResolution(3).setDepth(1e5),
+        }).setOrigin(0.5, 1).setResolution(this.textRes).setDepth(1e5),
       );
-      this.tweens.add({ targets: tag, y: tag.y - 4, duration: 650, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+      this.addSceneTween({ targets: tag, y: tag.y - 4, duration: 650, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
     }
   }
 
@@ -1411,7 +1451,7 @@ class WorldScene extends Phaser.Scene {
     for (const a of [...this.agents]) {
       if (a.memberId === MASCOT_ID) continue;
       if (!nextIds.has(a.memberId)) {
-        this.sprites.get(a.memberId)?.destroy();
+        this.destroySpriteContainer(this.sprites.get(a.memberId));
         this.sprites.delete(a.memberId);
         this.animClock.delete(a.memberId);
         this.lastBubble.delete(a.memberId);
@@ -1428,7 +1468,7 @@ class WorldScene extends Phaser.Scene {
       this.ensureMemberTextures(m);
       const existingSprite = this.sprites.get(m.id);
       if (existingSprite && (existingSprite.getData("weeklyRank") ?? null) !== (m.weeklyRank ?? null)) {
-        existingSprite.destroy();
+        this.destroySpriteContainer(existingSprite);
         this.sprites.delete(m.id);
       }
       if (!existingIds.has(m.id)) {
@@ -1440,8 +1480,10 @@ class WorldScene extends Phaser.Scene {
 
 export function createWorldGame(parent: HTMLElement, opts: GameOptions): WorldGame {
   const scene = new WorldScene(opts);
+  const isMobile =
+    typeof navigator !== "undefined" && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
   const game = new Phaser.Game({
-    type: Phaser.AUTO,
+    type: isMobile ? Phaser.CANVAS : Phaser.AUTO,
     parent,
     backgroundColor: "#cfe4ce",
     pixelArt: true,

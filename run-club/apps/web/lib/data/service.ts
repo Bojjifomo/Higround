@@ -514,31 +514,39 @@ export async function worldView(
   const today = localDate(nowIso, rules);
   const thisWeek = weekKey(nowIso, rules);
   const everyone = await store.members();
-  type Row = { m: Member; acts: StoredActivity[]; ok: StoredActivity[]; atts: YogaAttempt[]; last: number; joined: number; weekKm: number; totalKm: number };
-  const rows: Row[] = [];
-  for (const m of everyone) {
-    const acts = await store.activities(m.id);
-    const ok = acts.filter((a) => earns(a, approvedIds(acts), rules));
-    const atts = (await store.attempts(m.id)).filter((a) => a.status === "approved");
-    const last = Math.max(0, ...ok.map((a) => Date.parse(a.startTime)), ...atts.map((a) => a.createdAt));
-    const joined = Date.parse(m.joinedAt) || 0;
-    const weekKm = ok.filter((a) => weekKey(a.startTime, rules) === thisWeek).reduce((x, a) => x + a.distanceM, 0) / 1000;
-    const totalKm = ok.reduce((x, a) => x + a.distanceM, 0) / 1000;
-    rows.push({ m, acts, ok, atts, last, joined, weekKm, totalKm });
-  }
+  const rows = await Promise.all(
+    everyone.map(async (m) => {
+      const [acts, rawAtts, ledger] = await Promise.all([
+        store.activities(m.id),
+        store.attempts(m.id),
+        store.ledger(m.id),
+      ]);
+      const ok = acts.filter((a) => earns(a, approvedIds(acts), rules));
+      const atts = rawAtts.filter((a) => a.status === "approved");
+      const last = Math.max(0, ...ok.map((a) => Date.parse(a.startTime)), ...atts.map((a) => a.createdAt));
+      const joined = Date.parse(m.joinedAt) || 0;
+      const weekKm = ok.filter((a) => weekKey(a.startTime, rules) === thisWeek).reduce((x, a) => x + a.distanceM, 0) / 1000;
+      const totalKm = ok.reduce((x, a) => x + a.distanceM, 0) / 1000;
+      const totalXp = ledger.reduce((s, e) => s + e.amount, 0);
+      const lvl = levelFor(totalXp, rules);
+      return { m, acts, ok, atts, ledger, lvl, last, joined, weekKm, totalKm };
+    }),
+  );
   const visible = rows.filter((r) => r.m.isPublic || r.m.id === viewer?.id);
 
   // Weekly Run-Only Leaderboard (Opsi A: Walk never counts toward Run Leaderboard)
-  const weeklyLeaders = (await Promise.all(
-    visible.filter((r) => r.m.isPublic).map(async (r) => ({
+  const weeklyLeaders = visible
+    .filter((r) => r.m.isPublic)
+    .map((r) => ({
       handle: r.m.handle,
       name: r.m.displayName,
       avatar: r.m.avatar,
       weekKm: r.weekKm,
-      level: (await levelOf(store, r.m.id)).level,
+      level: r.lvl.level,
       ranToday: r.ok.some((a) => localDate(a.startTime, rules) === today),
-    })),
-  )).sort((a, b) => b.weekKm - a.weekKm || b.level - a.level).slice(0, 15);
+    }))
+    .sort((a, b) => b.weekKm - a.weekKm || b.level - a.level)
+    .slice(0, 15);
 
   // Top 1, 2, 3 weekly runners (strictly with weekKm > 0) earn floating head medals in /world
   const rankByHandle = new Map<string, 1 | 2 | 3>();
@@ -557,34 +565,41 @@ export async function worldView(
     )
     .slice(0, 25);
 
-  const members: WorldMember[] = [];
-  for (const r of active) {
-    const lvl = await levelOf(store, r.m.id);
-    const stats = await memberStats(store, r.m.id);
-    const earned = earnedBadges(stats);
-    const pinned = (r.m.pinnedBadges.length ? earned.filter((b) => r.m.pinnedBadges.includes(b.key)) : earned.slice(-3)).slice(0, 3);
-    const stars = stats.yoga.totalStars;
-    members.push({
-      id: r.m.id, handle: r.m.handle, name: r.m.displayName, avatar: r.m.avatar, level: lvl.level, title: lvl.title,
-      badges: pinned.map((b) => ({ name: b.name, icon: b.icon })), yogaStars: stars, isMe: r.m.id === viewer?.id,
-      ranToday: r.ok.some((a) => localDate(a.startTime, rules) === today),
-      weekKm: r.weekKm, totalKm: r.totalKm, higroundStarts: stats.higroundStarts,
-      weeklyRank: rankByHandle.get(r.m.handle) ?? null,
-    });
-  }
+  const statsCache = new Map<string, Awaited<ReturnType<typeof memberStats>>>();
+  const getStats = async (userId: string) => {
+    const cached = statsCache.get(userId);
+    if (cached) return cached;
+    const st = await memberStats(store, userId);
+    statsCache.set(userId, st);
+    return st;
+  };
+
+  const members: WorldMember[] = await Promise.all(
+    active.map(async (r) => {
+      const stats = await getStats(r.m.id);
+      const earned = earnedBadges(stats);
+      const pinned = (r.m.pinnedBadges.length ? earned.filter((b) => r.m.pinnedBadges.includes(b.key)) : earned.slice(-3)).slice(0, 3);
+      return {
+        id: r.m.id, handle: r.m.handle, name: r.m.displayName, avatar: r.m.avatar, level: r.lvl.level, title: r.lvl.title,
+        badges: pinned.map((b) => ({ name: b.name, icon: b.icon })), yogaStars: stats.yoga.totalStars, isMe: r.m.id === viewer?.id,
+        ranToday: r.ok.some((a) => localDate(a.startTime, rules) === today),
+        weekKm: r.weekKm, totalKm: r.totalKm, higroundStarts: stats.higroundStarts,
+        weeklyRank: rankByHandle.get(r.m.handle) ?? null,
+      };
+    }),
+  );
 
   const communityKmWeek = rows.reduce((s, r) => s + r.weekKm, 0);
   const communityTotalKm = rows.reduce((s, r) => s + r.totalKm, 0);
   const weekNum = ISO_WEEK(nowIso);
 
-  // Ticker: runs and yoga claims of the last 36 hours, public members only, newest first.
+  // Ticker: runs and yoga claims of the last 36 hours, public members only, newest first (zero extra DB queries!).
   const missions = new Map(yoga.levels.flatMap((l) => l.missions).map((m) => [m.key, m.name]));
   const events: { at: number; text: string }[] = [];
   for (const r of visible) {
     const first = r.m.displayName.split(" ")[0];
-    const ledger = await store.ledger(r.m.id);
     for (const a of r.ok.filter((x) => Date.parse(x.startTime) >= now - 36 * 3_600_000)) {
-      const xp = ledger.filter((e) => e.sourceType === "activity" && e.sourceId === a.id).reduce((s, e) => s + e.amount, 0);
+      const xp = r.ledger.filter((e) => e.sourceType === "activity" && e.sourceId === a.id).reduce((s, e) => s + e.amount, 0);
       events.push({ at: Date.parse(a.startTime),
                     text: `${first} baru lari ${fmtKm(a.distanceM / 1000)} km${a.isHigroundStart ? " dari Higround" : ""}! +${xp} XP` });
     }
@@ -602,9 +617,11 @@ export async function worldView(
     });
   }
 
-  const me = viewer ? await levelOf(store, viewer.id) : null;
-  const meStats = viewer ? await memberStats(store, viewer.id) : null;
-  const meCheckins = viewer ? (await store.checkinsOf(viewer.id)).length : 0;
+  const viewerRow = viewer ? rows.find((r) => r.m.id === viewer.id) ?? null : null;
+  const me = viewerRow ? viewerRow.lvl : viewer ? await levelOf(store, viewer.id) : null;
+  const [meStats, meCheckins] = viewer
+    ? await Promise.all([getStats(viewer.id), store.checkinsOf(viewer.id).then((c) => c.length)])
+    : [null, 0];
   const myCoffeeCheckins = viewer
     ? (crm?.coffeeCheckins ?? []).filter((c) => c.userId === viewer.id).length
     : 0;

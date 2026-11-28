@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/Avatar";
+import { PixelLoader } from "@/components/PixelLoader";
 import { AnimatedNumber, LevelUpModal, SpringPop } from "@/components/SpringUI";
 import type { StudioModeOverride, WorldGame } from "@/game/createWorldGame";
 import { sfx } from "@/lib/audio/sfx";
@@ -64,6 +65,7 @@ export function WorldClient({
   const [activeDir, setActiveDir] = useState<string | null>(null);
   const [counts, setCounts] = useState<Record<SceneKey, number>>({ street: 0, floor1: 0, floor2: 0 });
   const [clock, setClock] = useState("");
+  const [worldReady, setWorldReady] = useState(false);
 
   useEffect(() => {
     setMuted(sfx.isMuted());
@@ -210,6 +212,9 @@ export function WorldClient({
     let alive = true;
     const startZoom = 2;
     setZoom(startZoom);
+    const readyFallback = setTimeout(() => {
+      if (alive) setWorldReady(true);
+    }, 4000);
     import("@/game/createWorldGame").then(({ createWorldGame }) => {
       if (!alive || !box.current) return;
       game.current = createWorldGame(box.current, {
@@ -236,10 +241,14 @@ export function WorldClient({
         onLocalMove: (payload) => {
           realtimeRef.current?.broadcastMove(payload);
         },
+        onReady: () => {
+          if (alive) setWorldReady(true);
+        },
       });
     });
     return () => {
       alive = false;
+      clearTimeout(readyFallback);
       game.current?.destroy();
       game.current = null;
     };
@@ -382,6 +391,12 @@ export function WorldClient({
           className="h-full w-full touch-none select-none [image-rendering:pixelated]"
           aria-label="Dunia Higround"
         />
+
+        {!worldReady && (
+          <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#FFF8EA]/95 backdrop-blur-sm transition-opacity">
+            <PixelLoader label="Menyiapkan Dunia Higround..." compact />
+          </div>
+        )}
 
         {/* UNIFIED NON-OVERLAPPING TOP HUD STACK (Responsive Mobile Portrait + Desktop) */}
         <div className="pointer-events-none absolute inset-x-2 top-2 z-20 flex flex-col gap-1.5 sm:inset-x-3 sm:top-3">
