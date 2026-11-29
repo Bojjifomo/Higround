@@ -593,23 +593,23 @@ export async function worldView(
   const communityTotalKm = rows.reduce((s, r) => s + r.totalKm, 0);
   const weekNum = ISO_WEEK(nowIso);
 
-  // Ticker: runs and yoga claims of the last 36 hours, public members only, newest first (zero extra DB queries!).
+  // Ticker: strictly TODAY (WIB) runs, yoga claims, and coffee check-ins (newest first, zero extra DB queries!).
   const missions = new Map(yoga.levels.flatMap((l) => l.missions).map((m) => [m.key, m.name]));
   const events: { at: number; text: string }[] = [];
   for (const r of visible) {
     const first = r.m.displayName.split(" ")[0];
-    for (const a of r.ok.filter((x) => Date.parse(x.startTime) >= now - 36 * 3_600_000)) {
+    for (const a of r.ok.filter((x) => localDate(x.startTime, rules) === today)) {
       const xp = r.ledger.filter((e) => e.sourceType === "activity" && e.sourceId === a.id).reduce((s, e) => s + e.amount, 0);
       events.push({ at: Date.parse(a.startTime),
                     text: `${first} baru lari ${fmtKm(a.distanceM / 1000)} km${a.isHigroundStart ? " dari Higround" : ""}! +${xp} XP` });
     }
-    for (const a of r.atts.filter((x) => x.createdAt >= now - 36 * 3_600_000 && x.missionKey !== FLOW_KEY)) {
+    for (const a of r.atts.filter((x) => localDate(new Date(x.createdAt).toISOString(), rules) === today && x.missionKey !== FLOW_KEY)) {
       events.push({ at: a.createdAt, text: `${first} dapat ${a.stars}★ ${missions.get(a.missionKey) ?? a.missionKey}` });
     }
   }
 
-  // Recent daily coffee check-ins appear in the live /world ticker too!
-  for (const c of (crm?.coffeeCheckins ?? []).filter((x) => Date.parse(x.checkedInAt) >= now - 36 * 3_600_000)) {
+  // Today's daily coffee check-ins appear in the live /world ticker too!
+  for (const c of (crm?.coffeeCheckins ?? []).filter((x) => x.dateWib === today)) {
     const first = c.displayName.split(" ")[0];
     events.push({
       at: Date.parse(c.checkedInAt),

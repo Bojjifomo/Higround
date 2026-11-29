@@ -61,6 +61,31 @@ export interface ClientErrorRecord {
   at: string;
 }
 
+export interface MemberProfileExtras {
+  bio: string;
+  instagram: string;
+  updatedAt: string;
+}
+
+export interface FeedbackEntry {
+  id: string;
+  userId: string;
+  handle: string;
+  displayName: string;
+  text: string;
+  isPublic: boolean;
+  createdAt: string;
+}
+
+export function sanitizeInstagramHandle(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .replace(/^https?:\/\/(www\.)?instagram\.com\//i, "")
+    .replace(/^@+/, "")
+    .split(/[/?#\s]/)[0] ?? "";
+  return cleaned.replace(/[^a-zA-Z0-9._]/g, "").slice(0, 30);
+}
+
 export interface AdminCrmState {
   lunaByUserId: Record<string, LunaPosRecord>;
   lastLunaSyncAt: string | null;
@@ -69,6 +94,8 @@ export interface AdminCrmState {
   coffeeCheckins: CoffeeCheckinRecord[];
   voucherRedemptions: VoucherRedemptionRecord[];
   clientErrors: ClientErrorRecord[];
+  profileExtrasByUserId: Record<string, MemberProfileExtras>;
+  feedbackEntries: FeedbackEntry[];
 }
 
 export interface MemberCrmRow {

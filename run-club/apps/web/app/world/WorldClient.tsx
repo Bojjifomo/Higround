@@ -18,6 +18,7 @@ import { dayPhase, wibHour } from "@/lib/world/agents";
 import { ProfileModal } from "./ProfileModal";
 import { WorldChatBox } from "./WorldChatBox";
 import { PoiPopup, WorldDrawer, type DrawerTab } from "./WorldDrawers";
+import { YogaMinigameModal } from "./YogaMinigameModal";
 
 const ICON: Record<string, string> = {
   shoe: "👟", road: "🛣️", medal: "🏅", pin: "📍", flame: "🔥", lotus: "🪷", star: "🌟", wave: "🌊", pose: "🤸",
@@ -32,11 +33,15 @@ export function WorldClient({
   world: WorldView;
   meHandle: string | null;
 }) {
-  const { hud, ticker, clubQuest, rukoUpgrade, rewards } = world;
+  const { hud, clubQuest, rukoUpgrade, rewards } = world;
   const [members, setMembers] = useState<WorldMember[]>(world.members);
   const membersRef = useRef<WorldMember[]>(world.members);
   membersRef.current = members;
   const meMember = members.find((m) => m.isMe) ?? null;
+
+  const [ticker, setTicker] = useState<string[]>(world.ticker);
+  const seenTickerRef = useRef<Set<string>>(new Set(world.ticker));
+  const [liveToast, setLiveToast] = useState<string | null>(null);
 
   const box = useRef<HTMLDivElement>(null);
   const game = useRef<WorldGame | null>(null);
@@ -51,6 +56,8 @@ export function WorldClient({
   const [showLevelModal, setShowLevelModal] = useState(false);
   const [muted, setMuted] = useState(false);
   const [bgmOn, setBgmOn] = useState(false);
+  const [dancing, setDancing] = useState(false);
+  const [yogaMinigameOpen, setYogaMinigameOpen] = useState(false);
   const [musicOpen, setMusicOpen] = useState(false);
   const [musicLoaded, setMusicLoaded] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
@@ -180,9 +187,21 @@ export function WorldClient({
       try {
         const res = await fetch("/api/world/presence", { method: "POST", cache: "no-store" });
         if (!res.ok || !alive) return;
-        const data = (await res.json()) as { ok?: boolean; members?: WorldMember[] };
+        const data = (await res.json()) as { ok?: boolean; members?: WorldMember[]; ticker?: string[] };
         if (!data.ok || !Array.isArray(data.members) || !alive) return;
         setMembers(data.members);
+        if (Array.isArray(data.ticker)) {
+          const freshItem = data.ticker.find((item) => !seenTickerRef.current.has(item));
+          for (const item of data.ticker) seenTickerRef.current.add(item);
+          setTicker(data.ticker);
+          if (freshItem) {
+            setLiveToast(freshItem);
+            void sfx.cheer();
+            setTimeout(() => {
+              setLiveToast((cur) => (cur === freshItem ? null : cur));
+            }, 5200);
+          }
+        }
         game.current?.syncMembers(
           data.members.map((m) => ({
             id: m.id, name: m.name, avatar: m.avatar, ranToday: m.ranToday, yogaStars: m.yogaStars,
@@ -347,7 +366,22 @@ export function WorldClient({
   const toggleSynthBgm = async () => {
     const playing = await sfx.toggleBgm();
     setBgmOn(playing);
-    if (playing) setMuted(false);
+    if (playing) {
+      setMuted(false);
+      if (meHandle) {
+        setDancing(true);
+        game.current?.setDancing(true);
+      }
+    } else if (dancing) {
+      setDancing(false);
+      game.current?.setDancing(false);
+    }
+  };
+  const toggleDance = () => {
+    const next = !dancing;
+    void sfx.pop(next ? 3 : 1);
+    setDancing(next);
+    game.current?.setDancing(next);
   };
   const toggleMusicDrawer = () => {
     void sfx.select();
@@ -530,8 +564,34 @@ export function WorldClient({
                   >
                     🎮
                   </button>
+                  <button
+                    type="button"
+                    onClick={toggleDance}
+                    title={dancing ? "Berhenti joget" : "Joget sambil denger musik!"}
+                    aria-label={dancing ? "Berhenti joget" : "Joget karakter"}
+                    aria-pressed={dancing}
+                    className={`pixel-btn rounded-md px-1.5 py-1 text-[11px] font-bold sm:px-2 ${
+                      dancing ? "bg-hg-orange text-white" : "bg-[#FFF8EA] text-[#241917]"
+                    }`}
+                  >
+                    💃
+                  </button>
                 </>
               )}
+              <button
+                type="button"
+                onClick={() => {
+                  void sfx.select();
+                  setDrawer((d) => (d === "feedback" ? null : "feedback"));
+                }}
+                title="Booth Masukan & Guestbook Higround"
+                aria-label="Buka Booth Masukan"
+                className={`pixel-btn rounded-md px-1.5 py-1 text-[11px] font-bold sm:px-2 ${
+                  drawer === "feedback" ? "bg-hg-orange text-white" : "bg-[#FFF8EA] text-[#241917]"
+                }`}
+              >
+                📬
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -544,6 +604,7 @@ export function WorldClient({
                   });
                 }}
                 title="World Chat MMORPG Higround"
+                aria-label="Buka World Chat"
                 aria-expanded={chatOpen}
                 className={`pixel-btn relative rounded-md px-1.5 py-1 text-[11px] font-bold sm:px-2 ${
                   chatOpen ? "bg-hg-orange text-white" : "bg-[#FFF8EA] text-[#241917]"
@@ -563,6 +624,7 @@ export function WorldClient({
                   toggleMusicDrawer();
                 }}
                 title="Playlist Musik Higround (Spotify / YouTube)"
+                aria-label="Buka Playlist Musik"
                 aria-expanded={musicOpen}
                 className={`pixel-btn rounded-md px-1.5 py-1 text-[11px] font-bold sm:px-2 ${
                   musicOpen || bgmOn ? "bg-hg-orange text-white" : "bg-[#FFF8EA] text-[#241917]"
@@ -574,6 +636,7 @@ export function WorldClient({
                 type="button"
                 onClick={toggleMute}
                 title={muted ? "Aktifkan efek suara" : "Matikan efek suara"}
+                aria-label={muted ? "Aktifkan suara" : "Matikan suara"}
                 className="pixel-btn rounded-md bg-[#FFF8EA] px-1.5 py-1 text-[11px] font-bold sm:px-2"
               >
                 {muted ? "🔇" : "🔊"}
@@ -595,6 +658,20 @@ export function WorldClient({
               </div>
             </div>
           </div>
+
+          {/* LIVE TODAY-ONLY RUN BROADCAST TOAST */}
+          {liveToast && (
+            <div className="flex justify-center">
+              <div
+                role="status"
+                aria-live="polite"
+                className="pixel-frame-orange pointer-events-auto flex max-w-md items-center gap-2 rounded-full bg-[#241917] px-3 py-1 text-[11px] font-bold text-hg-yellow shadow-lg"
+              >
+                <span>🏃‍♂️ LIVE</span>
+                <span className="truncate text-[#FFF8EA]">{liveToast}</span>
+              </div>
+            </div>
+          )}
 
           {/* PINNED ADMIN ANNOUNCEMENT BANNER (dismissible per broadcast) */}
           {announcement && announcement.createdAt !== dismissedAnnouncementAt && (
@@ -619,9 +696,9 @@ export function WorldClient({
             </div>
           )}
 
-          {/* ROW 3 (only on Floor 2): Studio Mode Toggle */}
+          {/* ROW 3 (only on Floor 2): Studio Mode Toggle + Yoga Rhythm Minigame CTA */}
           {scene === "floor2" && (
-            <div className="flex justify-center">
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
               <div className="pixel-frame pointer-events-auto flex items-center gap-1 rounded-lg bg-[#FFF8EA]/95 px-2 py-0.5 text-[11px] font-bold">
                 {(["auto", "yoga", "dine"] as const).map((m) => (
                   <button
@@ -634,6 +711,18 @@ export function WorldClient({
                   </button>
                 ))}
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  void sfx.select();
+                  setDrawer(null);
+                  setSelectedPoi(null);
+                  setYogaMinigameOpen(true);
+                }}
+                className="pixel-btn pointer-events-auto rounded-lg bg-hg-orange px-2.5 py-1 text-[11px] font-bold text-white"
+              >
+                🎮 Main Yoga Rhythm!
+              </button>
             </div>
           )}
         </div>
@@ -891,6 +980,7 @@ export function WorldClient({
               poiKey={selectedPoi}
               onClose={() => setSelectedPoi(null)}
               onOpenDrawer={(tab) => setDrawer(tab)}
+              onOpenYogaMinigame={() => setYogaMinigameOpen(true)}
             />
           )}
 
@@ -1037,6 +1127,19 @@ export function WorldClient({
           </nav>
         </div>
       </div>
+
+      {yogaMinigameOpen && (
+        <YogaMinigameModal
+          avatar={meMember?.avatar ?? members[0]?.avatar ?? { skin: "#F1C27D", hair: "#1F1A18", top: "#FF5F0E", bottom: "#1E2A4A", shoes: "#FFFFFF" }}
+          displayName={meMember?.name ?? "Tamu Higround"}
+          onClose={() => setYogaMinigameOpen(false)}
+          onFinish={(score, rank) => {
+            game.current?.performAction("yoga");
+            setLiveToast(`🧘 Yoga Rhythm selesai! Skor ${score.toLocaleString("id-ID")} (Rank ${rank})`);
+            setTimeout(() => setLiveToast(null), 4500);
+          }}
+        />
+      )}
 
       {profileHandle && (
         <ProfileModal

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { loadCrmState } from "@/lib/admin/crm-store";
 import { currentMember, getStore, profileView } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +16,8 @@ export async function GET(
     if (!p) {
       return NextResponse.json({ ok: false, error: "Member tidak ditemukan." }, { status: 404 });
     }
+    const crm = loadCrmState();
+    const extras = crm.profileExtrasByUserId[p.member.id] ?? { bio: "", instagram: "", updatedAt: "" };
 
     const earnedBadges = p.badges.all
       .filter((b) => p.badges.earned.has(b.key))
@@ -36,6 +39,8 @@ export async function GET(
           avatar: p.member.avatar,
           isPublic: p.member.isPublic,
           joinedAt: p.member.joinedAt,
+          bio: extras.bio,
+          instagram: extras.instagram,
         },
         isOwner: p.isOwner,
         hidden: p.hidden,

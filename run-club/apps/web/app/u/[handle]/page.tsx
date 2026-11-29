@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Avatar } from "@/components/Avatar";
 import { Heatmap31, PaceTrend, WeeklyKm } from "@/components/Charts";
 import { BadgeChip, Button, Panel, Stat, XpBar } from "@/components/ui";
+import { loadCrmState } from "@/lib/admin/crm-store";
 import { currentMember, getStore, profileView, syncIfStale, type ProfileView, type RunView } from "@/lib/data";
 import { dateLong, dateShort, duration, int, km, pace } from "@/lib/format";
 import { getProvider } from "@/lib/providers";
@@ -42,6 +43,7 @@ export default async function Profile({ params, searchParams }: {
   const p = await profileView(store, handle, viewer, now);
   if (!p) notFound();
   const { member, level } = p;
+  const extras = loadCrmState().profileExtrasByUserId[member.id] ?? { bio: "", instagram: "", updatedAt: "" };
   const integ = p.isOwner ? await store.integration(member.id) : null;
   const isMockIntervals = p.isOwner ? getProvider().name === "intervals-mock" : false;
   const geminiConfigured = Boolean(process.env.GEMINI_API_KEY?.trim());
@@ -58,8 +60,21 @@ export default async function Profile({ params, searchParams }: {
           <Avatar avatar={member.avatar} size={88} label={`Avatar ${member.displayName}`} />
           <div className="min-w-[200px] flex-1">
             <h1 className="font-pixel text-3xl leading-none">{member.displayName}</h1>
-            <p className="mt-1 text-sm text-neutral-600">@{member.handle}</p>
-            <p className="mt-2 inline-block rounded bg-black px-2 py-0.5 text-sm font-bold text-hg-yellow">
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-neutral-600">
+              <span>@{member.handle}</span>
+              {extras.instagram && (
+                <a
+                  href={`https://instagram.com/${encodeURIComponent(extras.instagram)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-full border border-[#2b1d17] bg-white px-2.5 py-0.5 text-xs font-bold text-[#C13584] hover:bg-hg-cream"
+                >
+                  📸 @{extras.instagram} ↗
+                </a>
+              )}
+            </div>
+            {extras.bio && <p className="mt-2 max-w-lg text-pretty text-sm text-[#241917]">{extras.bio}</p>}
+            <p className="mt-2 inline-block rounded bg-black px-2 py-0.5 font-mono text-sm font-bold tabular-nums text-hg-yellow">
               Lv {level.level} · {level.title} · {level.totalXp.toLocaleString("id-ID")} XP
             </p>
             <div className="mt-2 max-w-sm"><XpBar into={level.xpIntoLevel} toNext={level.xpToNext} level={level.level} /></div>

@@ -26,6 +26,8 @@ interface ModalProfileData {
     avatar: AvatarColors;
     isPublic: boolean;
     joinedAt: string;
+    bio?: string;
+    instagram?: string;
   };
   isOwner: boolean;
   hidden: boolean;
@@ -75,12 +77,21 @@ export function ProfileModal({
   const [data, setData] = useState<ModalProfileData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cheered, setCheered] = useState(false);
+  const [editingBio, setEditingBio] = useState(false);
+  const [bioDraft, setBioDraft] = useState("");
+  const [igDraft, setIgDraft] = useState("");
+  const [savingBio, setSavingBio] = useState(false);
+  const [bioErr, setBioErr] = useState<string | null>(null);
+  const [bioSaved, setBioSaved] = useState(false);
 
   useEffect(() => {
     let alive = true;
     setData(null);
     setError(null);
     setCheered(false);
+    setEditingBio(false);
+    setBioErr(null);
+    setBioSaved(false);
     fetch(`/api/world/profile/${encodeURIComponent(handle)}`, { cache: "no-store" })
       .then((r) => r.json())
       .then((res: { ok?: boolean; profile?: ModalProfileData; error?: string }) => {
@@ -89,6 +100,8 @@ export function ProfileModal({
           setError(res.error ?? "Profil tidak ditemukan.");
         } else {
           setData(res.profile);
+          setBioDraft(res.profile.member.bio ?? "");
+          setIgDraft(res.profile.member.instagram ?? "");
         }
       })
       .catch(() => {
@@ -96,6 +109,47 @@ export function ProfileModal({
       });
     return () => { alive = false; };
   }, [handle]);
+
+  const saveBio = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingBio) return;
+    setSavingBio(true);
+    setBioErr(null);
+    setBioSaved(false);
+    try {
+      const res = await fetch("/api/profile/extras", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bio: bioDraft, instagram: igDraft }),
+      });
+      const json = (await res.json()) as { ok?: boolean; extras?: { bio: string; instagram: string }; error?: string };
+      if (!res.ok || !json.ok || !json.extras) {
+        setBioErr(json.error ?? "Gagal menyimpan bio.");
+        return;
+      }
+      void sfx.pop(2);
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              member: {
+                ...prev.member,
+                bio: json.extras!.bio,
+                instagram: json.extras!.instagram,
+              },
+            }
+          : prev,
+      );
+      setBioDraft(json.extras.bio);
+      setIgDraft(json.extras.instagram);
+      setEditingBio(false);
+      setBioSaved(true);
+    } catch {
+      setBioErr("Koneksi terputus. Coba lagi ya.");
+    } finally {
+      setSavingBio(false);
+    }
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -142,7 +196,7 @@ export function ProfileModal({
               type="button"
               onClick={() => { void sfx.select(); onClose(); }}
               aria-label="Tutup profil"
-              className="rounded border border-[#FFF8EA]/40 bg-hg-orange px-2 py-0.5 text-xs font-black text-white hover:brightness-110"
+              className="rounded border border-[#FFF8EA]/40 bg-hg-orange px-2.5 py-0.5 text-xs font-black text-white hover:brightness-110"
             >
               ✕
             </button>
@@ -162,37 +216,133 @@ export function ProfileModal({
           {data && (
             <div className="space-y-3.5">
               {/* Identity Hero */}
-              <div className="flex items-center gap-3 rounded-xl border-2 border-[#2b1d17] bg-[#EFE1C4]/70 p-3">
-                <div className="shrink-0 rounded-xl border-2 border-[#2b1d17] bg-[#FFF8EA] p-1.5">
-                  <Avatar avatar={data.member.avatar} size={62} label={data.member.displayName} />
+              <div className="rounded-xl border-2 border-[#2b1d17] bg-[#EFE1C4]/70 p-3">
+                <div className="flex items-center gap-3">
+                  <div className="shrink-0 rounded-lg border-2 border-[#2b1d17] bg-[#FFF8EA] p-1.5">
+                    <Avatar avatar={data.member.avatar} size={62} label={data.member.displayName} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="truncate font-pixel text-xl leading-none text-[#241917]">
+                        {data.member.displayName}
+                      </span>
+                      <span className="text-xs font-bold text-neutral-600">@{data.member.handle}</span>
+                    </div>
+                    <div className="mt-1 inline-flex items-center gap-1.5 rounded bg-[#241917] px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums text-hg-yellow">
+                      <span>Lv {data.level.level}</span>
+                      <span>·</span>
+                      <span>{data.level.title}</span>
+                      <span>·</span>
+                      <span>{data.level.totalXp.toLocaleString("id-ID")} XP</span>
+                    </div>
+                    <div className="mt-1.5 h-2 w-full max-w-xs overflow-hidden rounded-full border border-[#2b1d17] bg-white">
+                      <div
+                        className="h-full bg-gradient-to-r from-hg-orange to-hg-yellow transition-transform"
+                        style={{ width: `${xpPct}%` }}
+                      />
+                    </div>
+                  </div>
                 </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="truncate font-pixel text-xl leading-none text-[#241917]">
-                      {data.member.displayName}
-                    </span>
-                    <span className="text-xs font-bold text-neutral-600">@{data.member.handle}</span>
+
+                {/* Bio + Instagram Social Link */}
+                {(data.member.bio || data.member.instagram) && !editingBio && (
+                  <div className="mt-2.5 space-y-1.5 border-t border-[#2b1d17]/15 pt-2">
+                    {data.member.bio && (
+                      <p className="text-pretty text-xs leading-relaxed text-[#241917]">
+                        {data.member.bio}
+                      </p>
+                    )}
+                    {data.member.instagram && (
+                      <a
+                        href={`https://instagram.com/${encodeURIComponent(data.member.instagram)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-full border border-[#2b1d17] bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#C13584] hover:bg-[#FFF8EA]"
+                      >
+                        <span>📸</span>
+                        <span>@{data.member.instagram}</span>
+                        <span className="text-[10px]">↗</span>
+                      </a>
+                    )}
                   </div>
-                  <div className="mt-1 inline-flex items-center gap-1.5 rounded bg-[#241917] px-2 py-0.5 text-[11px] font-bold text-hg-yellow">
-                    <span>Lv {data.level.level}</span>
-                    <span>·</span>
-                    <span>{data.level.title}</span>
-                    <span>·</span>
-                    <span>{data.level.totalXp.toLocaleString("id-ID")} XP</span>
-                  </div>
-                  <div className="mt-1.5 h-2 w-full max-w-xs overflow-hidden rounded-full border border-[#2b1d17] bg-white">
-                    <div
-                      className="h-full bg-gradient-to-r from-hg-orange to-hg-yellow"
-                      style={{ width: `${xpPct}%` }}
-                    />
-                  </div>
-                </div>
+                )}
+
+                {bioSaved && !editingBio && (
+                  <p className="mt-2 text-[11px] font-bold text-emerald-700">
+                    ✓ Bio &amp; Instagram berhasil disimpan!
+                  </p>
+                )}
+
+                {/* Inline Bio & Instagram Editor (Owner only) */}
+                {data.isOwner && editingBio && (
+                  <form onSubmit={saveBio} className="mt-2.5 space-y-2 border-t border-[#2b1d17]/15 pt-2.5">
+                    <div>
+                      <label htmlFor="hg-bio-input" className="block text-[11px] font-bold text-[#241917]">
+                        Bio Singkat (maks 160 karakter)
+                      </label>
+                      <textarea
+                        id="hg-bio-input"
+                        value={bioDraft}
+                        onChange={(e) => setBioDraft(e.target.value)}
+                        maxLength={160}
+                        rows={2}
+                        placeholder="Contoh: Suka Americano dingin & Sunday Long Run pace santai ☕🏃"
+                        className="mt-1 w-full rounded-lg border-2 border-[#2b1d17] bg-white px-2.5 py-1.5 text-xs text-[#241917]"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="hg-ig-input" className="block text-[11px] font-bold text-[#241917]">
+                        Instagram (tanpa @ atau paste link)
+                      </label>
+                      <input
+                        id="hg-ig-input"
+                        value={igDraft}
+                        onChange={(e) => setIgDraft(e.target.value)}
+                        maxLength={60}
+                        placeholder="username_ig_kamu"
+                        className="mt-1 w-full rounded-lg border-2 border-[#2b1d17] bg-white px-2.5 py-1.5 text-xs text-[#241917]"
+                      />
+                    </div>
+                    {bioErr && (
+                      <p role="alert" className="rounded border border-hg-red bg-white px-2 py-1 text-[11px] font-bold text-hg-red">
+                        ⚠️ {bioErr}
+                      </p>
+                    )}
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => { setEditingBio(false); setBioErr(null); }}
+                        className="rounded-md px-2.5 py-1 text-xs font-bold text-neutral-700 hover:underline"
+                      >
+                        Batal
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={savingBio}
+                        className="pixel-btn rounded-md bg-hg-orange px-3 py-1 text-xs font-bold text-white disabled:opacity-50"
+                      >
+                        {savingBio ? "Menyimpan..." : "Simpan Bio"}
+                      </button>
+                    </div>
+                  </form>
+                )}
               </div>
 
               {/* Action Strip */}
               <div className="flex flex-wrap items-center gap-2">
                 {data.isOwner ? (
                   <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void sfx.select();
+                        setEditingBio((v) => !v);
+                        setBioSaved(false);
+                      }}
+                      className="pixel-btn rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-[#241917]"
+                    >
+                      ✏️ {editingBio ? "Tutup Edit" : "Edit Bio & IG"}
+                    </button>
                     <Link
                       href="/create?next=%2Fworld"
                       className="pixel-btn rounded-lg bg-hg-yellow px-3 py-1.5 text-xs font-bold text-[#241917]"
@@ -209,7 +359,7 @@ export function ProfileModal({
                       href={`/u/${data.member.handle}`}
                       className="pixel-btn rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-[#241917]"
                     >
-                      ⚙️ Pengaturan &amp; Sync Jam
+                      ⚙️ Sync Jam
                     </Link>
                   </>
                 ) : (

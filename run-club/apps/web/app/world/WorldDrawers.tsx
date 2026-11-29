@@ -2,18 +2,20 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Avatar } from "@/components/Avatar";
+import { PixelLoader } from "@/components/PixelLoader";
 import { SpringPop } from "@/components/SpringUI";
+import type { FeedbackEntry } from "@/lib/admin/crm";
 import { sfx } from "@/lib/audio/sfx";
 import { CAFE_MENU } from "@/lib/cafe";
 import type { WorldMember, WorldView } from "@/lib/data/service";
 import { dateShort, km } from "@/lib/format";
 import { publicVoucherCatalog } from "@/lib/rewards";
 
-export type DrawerTab = "club" | "leaderboard" | "menu" | "rewards" | "events" | "online" | null;
+export type DrawerTab = "club" | "leaderboard" | "menu" | "rewards" | "events" | "online" | "feedback" | null;
 
 const POI_INFO: Record<string, {
   title: string; badge: string; desc: string; tip: string;
-  ctaLabel: string; ctaHref?: string; openDrawer?: DrawerTab; locked?: boolean;
+  ctaLabel: string; ctaHref?: string; openDrawer?: DrawerTab; openYogaMinigame?: boolean; locked?: boolean;
   externalLabel?: string; externalHref?: string;
 }> = {
   start_gate: {
@@ -36,6 +38,14 @@ const POI_INFO: Record<string, {
     externalLabel: "⭐ Review Google Maps",
     externalHref: CAFE_MENU.googleMapsUrl,
   },
+  guest_check: {
+    title: "BOOTH MASUKAN & GUESTBOOK",
+    badge: "Suara Komunitas",
+    desc: "Punya ide menu baru, saran buat kafe, atau mau titip salam di dinding guestbook Higround? Tulis langsung di sini — bisa pilih Publik atau Privat buat owner!",
+    tip: "Masukan publik langsung bisa dibaca member lain di dinding guestbook.",
+    ctaLabel: "📬 Buka Booth Masukan",
+    openDrawer: "feedback",
+  },
   gelato_kiosk: {
     title: "Kios PAPAKIBO · GELATO & POPSICLE",
     badge: "Gelato & Popsicle",
@@ -53,12 +63,12 @@ const POI_INFO: Record<string, {
     openDrawer: "events",
   },
   yoga_quest_board: {
-    title: "Papan YOGA QUEST (28 Pose)",
-    badge: "🔒 Coming Soon",
-    desc: "Latihan 28 pose yoga berjenjang sedang kita siapkan! Nantinya pose terbaikmu otomatis diperagakan karaktermu di Studio Room pagi hari.",
-    tip: "Fitur Yoga Quest masih dikunci sementara — pantengin pengumuman pembukaannya!",
-    ctaLabel: "🔒 Coming Soon",
-    locked: true,
+    title: "STUDIO YOGA · RHYTHM FLOW",
+    badge: "🎮 Minigame Live!",
+    desc: "Ikuti irama panah ⬅ ⬇ ⬆ ➡ selama 28 detik sambil lihat karakter pixel kamu meragain pose yoga & stretch langsung di Studio Lt.2!",
+    tip: "Bisa dimainin pakai jempol di HP maupun Arrow Keys / WASD di laptop.",
+    ctaLabel: "🧘 Main Yoga Minigame →",
+    openYogaMinigame: true,
   },
   leaderboard_board: {
     title: "Papan LEADERBOARD KM",
@@ -90,10 +100,12 @@ export function PoiPopup({
   poiKey,
   onClose,
   onOpenDrawer,
+  onOpenYogaMinigame,
 }: {
   poiKey: string;
   onClose: () => void;
   onOpenDrawer: (tab: DrawerTab) => void;
+  onOpenYogaMinigame?: () => void;
 }) {
   const info = POI_INFO[poiKey];
   if (!info) return null;
@@ -106,9 +118,9 @@ export function PoiPopup({
           </span>
           <h3 className="mt-1 font-pixel text-lg leading-tight text-[#241917]">{info.title}</h3>
         </div>
-        <button onClick={() => { void sfx.select(); onClose(); }} className="pixel-btn rounded bg-white px-2 py-0.5 text-xs font-bold">✕</button>
+        <button onClick={() => { void sfx.select(); onClose(); }} aria-label="Tutup popup" className="pixel-btn rounded bg-white px-2.5 py-0.5 text-xs font-bold">✕</button>
       </div>
-      <p className="mt-2 text-xs leading-relaxed text-neutral-700">{info.desc}</p>
+      <p className="mt-2 text-pretty text-xs leading-relaxed text-neutral-700">{info.desc}</p>
       <p className="mt-2 rounded border border-[#2b1d17]/15 bg-[#EFE1C4]/70 px-2.5 py-1.5 text-[11px] font-medium text-[#3b261c]">
         💡 {info.tip}
       </p>
@@ -124,7 +136,15 @@ export function PoiPopup({
             {info.externalLabel}
           </a>
         )}
-        {info.locked ? (
+        {info.openYogaMinigame && onOpenYogaMinigame ? (
+          <button
+            type="button"
+            onClick={() => { void sfx.select(); onClose(); onOpenYogaMinigame(); }}
+            className="pixel-btn rounded-md bg-hg-orange px-3 py-1.5 text-xs font-bold text-white"
+          >
+            {info.ctaLabel}
+          </button>
+        ) : info.locked ? (
           <button
             type="button"
             disabled
@@ -251,6 +271,7 @@ export function WorldDrawer({
           {tab === "rewards" && "☕ Higround Cafe Rewards & Voucher"}
           {tab === "events" && "🎟️ Event & Check-in QR Ruko"}
           {tab === "online" && `👥 Member Online di Peta (${world.members.length})`}
+          {tab === "feedback" && "📬 Booth Masukan & Guestbook Higround"}
         </h2>
         <button onClick={() => { void sfx.select(); onClose(); }} className="pixel-btn rounded bg-white px-2.5 py-0.5 text-xs font-bold">✕</button>
       </div>
@@ -852,7 +873,188 @@ export function WorldDrawer({
             ))}
           </ul>
         )}
+
+        {tab === "feedback" && (
+          <FeedbackBoothPanel
+            signedIn={Boolean(world.rewards)}
+            onOpenProfile={onOpenProfile}
+          />
+        )}
       </div>
     </SpringPop>
+  );
+}
+
+function FeedbackBoothPanel({
+  signedIn,
+  onOpenProfile,
+}: {
+  signedIn: boolean;
+  onOpenProfile?: (handle: string) => void;
+}) {
+  const [entries, setEntries] = useState<FeedbackEntry[] | null>(null);
+  const [loadErr, setLoadErr] = useState<string | null>(null);
+  const [text, setText] = useState("");
+  const [isPublic, setIsPublic] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [formErr, setFormErr] = useState<string | null>(null);
+  const [justSent, setJustSent] = useState(false);
+
+  const load = async () => {
+    setLoadErr(null);
+    try {
+      const res = await fetch("/api/world/feedback", { cache: "no-store" });
+      const data = (await res.json()) as { ok?: boolean; entries?: FeedbackEntry[]; error?: string };
+      if (!res.ok || !data.ok || !Array.isArray(data.entries)) {
+        setLoadErr(data.error ?? "Gagal memuat guestbook.");
+        return;
+      }
+      setEntries(data.entries);
+    } catch {
+      setLoadErr("Koneksi terputus saat memuat masukan.");
+    }
+  };
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = text.trim();
+    if (!clean || busy) return;
+    setBusy(true);
+    setFormErr(null);
+    setJustSent(false);
+    try {
+      const res = await fetch("/api/world/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: clean, isPublic }),
+      });
+      const data = (await res.json()) as { ok?: boolean; entry?: FeedbackEntry; error?: string };
+      if (!res.ok || !data.ok || !data.entry) {
+        setFormErr(data.error ?? "Gagal mengirim masukan.");
+        return;
+      }
+      void sfx.pop(3);
+      setEntries((prev) => [data.entry!, ...(prev ?? [])]);
+      setText("");
+      setJustSent(true);
+    } catch {
+      setFormErr("Koneksi terputus. Coba kirim ulang ya.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-3.5">
+      <div className="rounded-lg border-2 border-[#2b1d17] bg-[#FFF1E6] px-3 py-2 text-xs text-[#241917]">
+        Tulis saran menu, ide event lari, atau salam hangat buat komunitas Higround! Pilih <b>Publik</b> biar tampil di dinding guestbook, atau <b>Privat</b> khusus buat owner.
+      </div>
+
+      {signedIn ? (
+        <form onSubmit={submit} className="space-y-2 rounded-xl border-2 border-[#2b1d17] bg-white p-3">
+          <label htmlFor="hg-feedback-input" className="block text-xs font-bold text-[#241917]">
+            Tulis Masukan / Guestbook
+          </label>
+          <textarea
+            id="hg-feedback-input"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            maxLength={260}
+            rows={2}
+            placeholder="Contoh: Tambahin menu Oat Matcha dingin dong! Atau: Seru banget Sunday Run tadi pagi 🔥"
+            className="w-full rounded-lg border-2 border-[#2b1d17] bg-[#FFF8EA] px-2.5 py-1.5 text-xs text-[#241917]"
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1 rounded-lg border border-[#2b1d17]/30 bg-[#EFE1C4]/60 p-0.5 text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => setIsPublic(true)}
+                className={`rounded-md px-2 py-1 transition-colors ${isPublic ? "bg-hg-orange text-white" : "text-[#241917]"}`}
+              >
+                🌐 Publik
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsPublic(false)}
+                className={`rounded-md px-2 py-1 transition-colors ${!isPublic ? "bg-hg-navy text-white" : "text-[#241917]"}`}
+              >
+                🔒 Privat (Owner)
+              </button>
+            </div>
+            <button
+              type="submit"
+              disabled={busy || text.trim().length < 3}
+              className="pixel-btn rounded-md bg-hg-orange px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+            >
+              {busy ? "Mengirim..." : "Kirim Masukan"}
+            </button>
+          </div>
+          {formErr && (
+            <p role="alert" className="rounded border border-hg-red bg-red-50 px-2 py-1 text-[11px] font-bold text-hg-red">
+              ⚠️ {formErr}
+            </p>
+          )}
+          {justSent && (
+            <p className="text-[11px] font-bold text-emerald-700">
+              ✓ Makasih banyak! Masukan kamu udah tersimpan.
+            </p>
+          )}
+        </form>
+      ) : (
+        <div className="rounded-xl border-2 border-[#2b1d17] bg-white p-3 text-center text-xs">
+          <Link href="/login?next=%2Fworld" className="font-bold text-hg-orange underline">
+            Masuk dulu untuk menulis masukan atau guestbook →
+          </Link>
+        </div>
+      )}
+
+      {/* Saved Entries List (Loading / Error / Empty / Data states) */}
+      <div className="space-y-2">
+        <h3 className="font-pixel text-sm text-[#241917]">📝 Dinding Guestbook &amp; Masukan</h3>
+        {loadErr ? (
+          <div className="rounded-lg border-2 border-hg-red bg-white p-3 text-center text-xs font-bold text-hg-red">
+            <p>⚠️ {loadErr}</p>
+            <button type="button" onClick={() => void load()} className="mt-2 underline">
+              Coba Muat Ulang
+            </button>
+          </div>
+        ) : entries === null ? (
+          <PixelLoader label="Membuka kotak masukan..." compact />
+        ) : entries.length === 0 ? (
+          <div className="rounded-xl border-2 border-dashed border-[#2b1d17]/30 bg-white/70 p-4 text-center text-xs text-neutral-600">
+            Belum ada tulisan di dinding guestbook — jadi yang pertama nulis buat Higround! ☕
+          </div>
+        ) : (
+          <ul className="divide-y divide-[#EFE1C4] rounded-xl border-2 border-[#2b1d17] bg-white">
+            {entries.map((item) => (
+              <li key={item.id} className="px-3 py-2.5">
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => onOpenProfile?.(item.handle)}
+                    className="font-bold text-[#241917] hover:underline"
+                  >
+                    {item.displayName} <span className="font-normal text-neutral-500">@{item.handle}</span>
+                  </button>
+                  <div className="flex items-center gap-1.5">
+                    {!item.isPublic && (
+                      <span className="rounded bg-hg-navy px-1.5 py-0.5 text-[9px] font-bold text-white">
+                        🔒 Privat
+                      </span>
+                    )}
+                    <span className="font-mono text-[10px] text-neutral-500">{dateShort(item.createdAt)}</span>
+                  </div>
+                </div>
+                <p className="mt-1 text-pretty text-xs leading-relaxed text-neutral-800">{item.text}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
   );
 }

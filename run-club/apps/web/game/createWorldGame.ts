@@ -48,6 +48,8 @@ export interface LiveMovePayload {
   moving: boolean;
 }
 
+export type AvatarEmoteAction = "sit" | "coffee" | "dance" | "yoga" | "idle";
+
 export interface WorldGame {
   setScene(key: SceneKey): void;
   setZoom(z: number): void;
@@ -59,6 +61,8 @@ export interface WorldGame {
   focusMember(memberId: string): SceneKey | null;
   cheerMember(memberId: string): void;
   sayMessage(memberId: string, text: string): void;
+  performAction(action: AvatarEmoteAction, targetKey?: string): void;
+  setDancing(active: boolean): void;
   destroy(): void;
 }
 
@@ -85,7 +89,10 @@ const WALL_MOUNTED = new Set([
   "yoga_quest_board", "leaderboard_board", "medal_wall",
 ]);
 const INTERACTIVE_POIS = new Set([
-  "start_gate", "order_counter", "gelato_kiosk", "sandwich_board", "yoga_quest_board", "leaderboard_board", "medal_wall", "kids_corner",
+  "start_gate", "order_counter", "gelato_kiosk", "sandwich_board", "yoga_quest_board", "leaderboard_board", "medal_wall", "kids_corner", "guest_check",
+]);
+const INTERACTIVE_FURNITURE = new Set([
+  "table_front_1", "table_front_2", "table_front_3", "communal_table", "lounge_table", "plant_bench", "curved_bar",
 ]);
 
 const DIORAMA_BG: Record<string, number> = {
@@ -171,6 +178,10 @@ class WorldScene extends Phaser.Scene {
   manualUntil = 0;
   portalCooldownUntil = 0;
   controlMode: "auto" | "manual" = "auto";
+  emoteAction: AvatarEmoteAction = "idle";
+  emoteUntil = 0;
+  musicDancing = false;
+  lastMusicNoteAt = 0;
   remoteTargets = new Map<string, { scene: SceneKey; x: number; y: number; facing: 1 | -1; moving: boolean; until: number }>();
 
   constructor(private opts: GameOptions) {
@@ -311,6 +322,12 @@ class WorldScene extends Phaser.Scene {
       if (poiHit) {
         this.opts.onSelect(null);
         this.opts.onSelectPoi?.(poiHit.getData("poiKey") as string);
+        return;
+      }
+      const furnHit = over.find((o) => o.getData("furnitureKey"));
+      if (furnHit) {
+        this.opts.onSelect(null);
+        this.performAction("sit", furnHit.getData("furnitureKey") as string);
         return;
       }
       this.opts.onSelect(null);
@@ -666,6 +683,23 @@ class WorldScene extends Phaser.Scene {
                 .setData("poiKey", "order_counter"),
             );
             this.addSceneTween({ targets: menuTag, y: menuTag.y - 3, duration: 750, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+          } else if (o.key === "guest_check") {
+            const fbTag = this.addStatic(
+              this.add.text(px, py - img.displayHeight * 0.85, "📬 Masukan", {
+                fontFamily: "monospace",
+                fontSize: "7px",
+                fontStyle: "bold",
+                color: "#241917",
+                backgroundColor: "#F7D046",
+                padding: { x: 4, y: 2 },
+              })
+                .setOrigin(0.5, 1)
+                .setResolution(this.textRes)
+                .setDepth(2350)
+                .setInteractive({ useHandCursor: true })
+                .setData("poiKey", "guest_check"),
+            );
+            this.addSceneTween({ targets: fbTag, y: fbTag.y - 2.5, duration: 850, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
           } else {
             // Tiny floating golden interactive sparkle pin
             const pin = this.addStatic(
@@ -673,6 +707,10 @@ class WorldScene extends Phaser.Scene {
             );
             this.addSceneTween({ targets: pin, y: pin.y - 3, alpha: 0.45, duration: 750, yoyo: true, repeat: -1 });
           }
+        } else if (INTERACTIVE_FURNITURE.has(o.key)) {
+          img.setInteractive({ useHandCursor: true }).setData("furnitureKey", o.key);
+          img.on("pointerover", () => img.setTint(0xfff4d8));
+          img.on("pointerout", () => img.clearTint());
         }
 
         if (o.key === "curved_bar" || o.key === "order_counter") {
@@ -1329,10 +1367,82 @@ class WorldScene extends Phaser.Scene {
     return { x: cx, y: cy };
   }
 
+  /** Interactive furniture & player emotes: sit at table, sip coffee, dance to music, or yoga pose! */
+  performAction(action: AvatarEmoteAction, targetKey?: string) {
+    const me = this.opts.members.find((m) => m.isMe);
+    if (!me) return;
+    const a = this.agents.find((x) => x.memberId === me.id);
+    if (!a) return;
+
+    if (action === "idle") {
+      this.emoteAction = "idle";
+      this.emoteUntil = 0;
+      this.musicDancing = false;
+      return;
+    }
+
+    const gCur = this.world.scenes[this.current];
+    if (targetKey && gCur.access[targetKey]) {
+      const spot = gCur.access[targetKey];
+      a.scene = this.current;
+      a.x = spot.x;
+      a.y = spot.y;
+      a.path = [];
+      const pos = this.project(gCur, a.x, a.y);
+      this.cameras.main.pan(pos.sx, pos.sy - 10, 260, "Sine.easeInOut");
+    } else if (a.scene !== this.current) {
+      a.scene = this.current;
+      const open = this.findOpenTile(gCur);
+      a.x = open.x;
+      a.y = open.y;
+      a.path = [];
+    }
+
+    a.mode = "use";
+    a.path = [];
+    a.timer = 12;
+    this.emoteAction = action;
+    this.emoteUntil = Date.now() + (action === "dance" ? 20_000 : 14_000);
+    if (action === "dance") this.musicDancing = true;
+    else this.musicDancing = false;
+
+    const bubbleMap: Record<Exclude<AvatarEmoteAction, "idle">, string> = {
+      sit: "🪑 Duduk santai dulu~",
+      coffee: "☕ Slurp! Kopi Higround enak!",
+      dance: "💃 Asik joget dulu! 🎵",
+      yoga: "🧘 Tarik napas... Zen!",
+    };
+    a.bubble = { text: bubbleMap[action], ttl: 3.6 };
+
+    this.opts.onLocalMove?.({
+      userId: a.memberId,
+      scene: a.scene,
+      x: a.x,
+      y: a.y,
+      facing: a.facing === -1 ? -1 : 1,
+      moving: false,
+    });
+  }
+
+  setDancing(active: boolean) {
+    this.musicDancing = active;
+    if (active) {
+      this.performAction("dance");
+    } else if (this.emoteAction === "dance") {
+      this.emoteAction = "idle";
+      this.emoteUntil = 0;
+    }
+  }
+
   setMoveInput(dx: number, dy: number) {
     this.manualInput = { dx, dy };
     if (dx !== 0 || dy !== 0) {
       this.manualUntil = Date.now() + MANUAL_AUTO_FALLBACK_MS;
+      // Moving cancels sitting/yoga emote cleanly (music dance stays if toggled!)
+      if (this.emoteAction !== "dance") {
+        this.emoteAction = "idle";
+        this.emoteUntil = 0;
+      }
     }
   }
 
@@ -1487,8 +1597,19 @@ class WorldScene extends Phaser.Scene {
       const shadow = c.getData("shadow") as Phaser.GameObjects.Ellipse;
       const isMascot = a.memberId === MASCOT_ID;
       const member = this.opts.members.find((m) => m.id === a.memberId);
-      const pose = isMeAgent && manualDriving ? (this.manualInput.dx !== 0 || this.manualInput.dy !== 0 ? "walk" : "idle") : poseForAgent(a);
-      const clock = (this.animClock.get(a.memberId) ?? 0) + dt * fpsForPose(pose);
+      const isMeDancing = isMeAgent && (this.musicDancing || (this.emoteAction === "dance" && now < this.emoteUntil));
+      const hasMeEmote = isMeAgent && this.emoteAction !== "idle" && now < this.emoteUntil;
+      const pose: AnimPose =
+        isMeAgent && manualDriving && (this.manualInput.dx !== 0 || this.manualInput.dy !== 0)
+          ? "walk"
+          : isMeDancing
+            ? "stretch"
+            : hasMeEmote
+              ? (this.emoteAction === "yoga" ? "yoga" : "sit")
+              : isMeAgent && manualDriving
+                ? "idle"
+                : poseForAgent(a);
+      const clock = (this.animClock.get(a.memberId) ?? 0) + dt * (isMeDancing ? 6.5 : fpsForPose(pose));
       this.animClock.set(a.memberId, clock);
 
       // Pikmin Bloom trail: members who ran today leave warm glowing footsteps as they walk/run!
@@ -1514,10 +1635,33 @@ class WorldScene extends Phaser.Scene {
         const frame = Math.floor(clock) % ANIM_FRAMES[pose];
         const texKey = `p-${a.memberId}-${pose}-${frame}`;
         if (this.textures.exists(texKey) && img.texture.key !== texKey) img.setTexture(texKey);
-        const bounce = pose === "run" ? Math.abs(Math.sin(clock * 1.4)) * 2 : 0;
+        const bounce = isMeDancing
+          ? Math.abs(Math.sin(clock * 1.6)) * 5
+          : pose === "run"
+            ? Math.abs(Math.sin(clock * 1.4)) * 2
+            : 0;
         img.setY(-bounce);
+        shadow.setScale(1 - bounce * 0.03, 1);
+
+        // Floating music notes while dancing to Higround playlist!
+        if (isMeDancing && a.scene === this.current && now - this.lastMusicNoteAt > 650) {
+          this.lastMusicNoteAt = now;
+          const noteGlyph = Math.random() > 0.5 ? "🎵" : "🎶";
+          const note = this.add.text(c.x + (Math.random() - 0.5) * 16, c.y - 26, noteGlyph, { fontSize: "10px" })
+            .setOrigin(0.5)
+            .setDepth(c.depth + 35);
+          this.tweens.add({
+            targets: note,
+            y: note.y - 24,
+            x: note.x + (Math.random() - 0.5) * 12,
+            alpha: 0,
+            duration: 950,
+            ease: "Quad.easeOut",
+            onComplete: () => note.destroy(),
+          });
+        }
       }
-      img.setFlipX(a.facing < 0);
+      img.setFlipX(isMeDancing ? Math.sin(clock * 0.8) < 0 : a.facing < 0);
 
       const bubble = c.getData("bubble") as Phaser.GameObjects.Text;
       const prev = this.lastBubble.get(a.memberId) ?? "";
@@ -1637,6 +1781,8 @@ export function createWorldGame(parent: HTMLElement, opts: GameOptions): WorldGa
     focusMember: (id) => (scene.sys?.isActive() ? scene.focusMember(id) : null),
     cheerMember: (id) => scene.sys?.isActive() && scene.cheerMember(id),
     sayMessage: (id, text) => scene.sys?.isActive() && scene.sayMessage(id, text),
+    performAction: (action, targetKey) => scene.sys?.isActive() && scene.performAction(action, targetKey),
+    setDancing: (active) => scene.sys?.isActive() && scene.setDancing(active),
     destroy: () => game.destroy(true),
   };
 }

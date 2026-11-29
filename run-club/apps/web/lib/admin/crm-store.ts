@@ -19,6 +19,8 @@ function emptyState(): AdminCrmState {
     coffeeCheckins: [],
     voucherRedemptions: [],
     clientErrors: [],
+    profileExtrasByUserId: {},
+    feedbackEntries: [],
   };
 }
 
@@ -34,6 +36,8 @@ export function loadCrmState(): AdminCrmState {
       coffeeCheckins: Array.isArray(parsed.coffeeCheckins) ? parsed.coffeeCheckins : [],
       voucherRedemptions: Array.isArray(parsed.voucherRedemptions) ? parsed.voucherRedemptions : [],
       clientErrors: Array.isArray(parsed.clientErrors) ? parsed.clientErrors : [],
+      profileExtrasByUserId: parsed.profileExtrasByUserId ?? {},
+      feedbackEntries: Array.isArray(parsed.feedbackEntries) ? parsed.feedbackEntries : [],
     };
   } catch {
     return emptyState();

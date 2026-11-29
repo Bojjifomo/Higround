@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { generateGiveawayCode, sendGiveawayWinnerEmail } from "../email/resend";
-import { buildMembersCsv, matchLunaPosCsv, parseCsv } from "./crm";
+import { buildMembersCsv, matchLunaPosCsv, parseCsv, sanitizeInstagramHandle } from "./crm";
 
 describe("LunaPOS CSV parser & member matcher", () => {
   it("parses both comma and Indonesian semicolon CSVs with quoted values", () => {
@@ -62,5 +62,14 @@ describe("Resend Giveaway Email", () => {
     );
     expect(res).toEqual({ ok: true, id: "re_123", voucherCode: "HG-GIV-ANDRE-0001" });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Profile Instagram handle sanitizer", () => {
+  it("normalizes full URLs, @ prefixes, query strings, and strips unsafe chars", () => {
+    expect(sanitizeInstagramHandle("@higround.coffee")).toBe("higround.coffee");
+    expect(sanitizeInstagramHandle("https://www.instagram.com/andreas_run/?hl=id")).toBe("andreas_run");
+    expect(sanitizeInstagramHandle("  @@bojjifomo!#$  ")).toBe("bojjifomo");
+    expect(sanitizeInstagramHandle("")).toBe("");
   });
 });

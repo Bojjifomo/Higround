@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { loadCrmState } from "@/lib/admin/crm-store";
 import { currentMember, getStore, isDemo, worldView, type WorldMember } from "@/lib/data";
 import { markOffline, markOnline, onlineUserIds } from "@/lib/world/presence";
 
@@ -6,11 +7,11 @@ export const dynamic = "force-dynamic";
 
 const CACHE_TTL_MS = 12_000;
 const g = globalThis as unknown as {
-  __hgPresenceCache?: { key: string; at: number; members: WorldMember[] };
+  __hgPresenceCache?: { key: string; at: number; members: WorldMember[]; ticker: string[] };
 };
 
 /**
- * Heartbeat endpoint for live online presence in /world.
+ * Heartbeat endpoint for live online presence & today's WIB run ticker in /world.
  * Uses a 12s snapshot cache keyed by the exact online member IDs so multi-user polling
  * stays instant and avoids hammering Supabase with redundant queries.
  */
@@ -31,12 +32,19 @@ export async function POST(req: Request) {
   const hit = g.__hgPresenceCache;
 
   let baseMembers: WorldMember[];
+  let ticker: string[];
   if (hit && hit.key === cacheKey && now - hit.at < CACHE_TTL_MS) {
     baseMembers = hit.members;
+    ticker = hit.ticker;
   } else {
-    const view = await worldView(await getStore(), me, now, ids);
+    const crm = loadCrmState();
+    const view = await worldView(await getStore(), me, now, ids, {
+      coffeeCheckins: crm.coffeeCheckins,
+      voucherRedemptions: crm.voucherRedemptions,
+    });
     baseMembers = view.members;
-    g.__hgPresenceCache = { key: cacheKey, at: now, members: baseMembers };
+    ticker = view.ticker;
+    g.__hgPresenceCache = { key: cacheKey, at: now, members: baseMembers, ticker };
   }
 
   // Personalize `isMe` cleanly from cached snapshot
@@ -45,5 +53,5 @@ export async function POST(req: Request) {
     isMe: Boolean(me && m.id === me.id),
   }));
 
-  return NextResponse.json({ ok: true, members });
+  return NextResponse.json({ ok: true, members, ticker });
 }
