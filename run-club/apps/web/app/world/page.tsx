@@ -1,6 +1,6 @@
 import { loadCrmState } from "@/lib/admin/crm-store";
 import { currentMember, getStore, isDemo, syncIfStale, worldView } from "@/lib/data";
-import { getProvider } from "@/lib/providers";
+import { getProvider, getStravaProvider } from "@/lib/providers";
 import { markOnline, onlineUserIds } from "@/lib/world/presence";
 import { WorldClient } from "./WorldClient";
 
@@ -13,7 +13,7 @@ export default async function WorldPage() {
   if (me) {
     markOnline(me.id, now);
     // Keep runs fresh in background if last sync was > 15 min ago (non-blocking)
-    void syncIfStale(store, getProvider(), me.id, now).catch(() => null);
+    void syncIfStale(store, getProvider(), me.id, now, undefined, getStravaProvider()).catch(() => null);
   }
   const ids = isDemo() ? null : onlineUserIds(now);
   const crm = loadCrmState();

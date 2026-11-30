@@ -1,13 +1,15 @@
 import type { Activity } from "../xp/types";
 
-/** What the app needs from an activity provider. Intervals.icu is the only one (SPEC §3). */
+/** What the app needs from an activity provider (Intervals.icu or Strava direct). */
 export interface ActivityProvider {
-  readonly name: "intervals" | "intervals-mock";
+  readonly name: "intervals" | "intervals-mock" | "strava";
   /** URL to send the member to for consent. `state` guards against CSRF; PKCE when a challenge is given. */
   authorizeUrl(state: string, codeChallenge?: string): string;
-  /** Code from the redirect → access token and the athlete it belongs to. */
+  /** Code from the redirect → access token (or serialized token bundle) and the athlete it belongs to. */
   exchangeCode(code: string, codeVerifier?: string): Promise<TokenResult>;
-  /** Activities between two local dates (inclusive), already normalized. Strava stubs are dropped. */
+  /** Optional: refresh an expiring OAuth token bundle before calling listActivities. */
+  refreshIfNeeded?(token: string, nowMs: number): Promise<{ token: string; changed: boolean }>;
+  /** Activities between two local dates (inclusive), already normalized. */
   listActivities(token: string, userId: string, oldest: string, newest?: string): Promise<Activity[]>;
   /** Revoke our access (called on disconnect / account deletion). */
   disconnect(token: string): Promise<void>;

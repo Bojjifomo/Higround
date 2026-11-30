@@ -6,7 +6,7 @@ import { BadgeChip, Button, Panel, Stat, XpBar } from "@/components/ui";
 import { loadCrmState } from "@/lib/admin/crm-store";
 import { currentMember, getStore, profileView, syncIfStale, type ProfileView, type RunView } from "@/lib/data";
 import { dateLong, dateShort, duration, int, km, pace } from "@/lib/format";
-import { getProvider } from "@/lib/providers";
+import { getProvider, getStravaProvider, isStravaConfigured } from "@/lib/providers";
 import { PB_BADGE_SPECS } from "@/lib/runs";
 import { defaultConfig as yoga } from "@/lib/yoga";
 import { togglePublic } from "../../actions";
@@ -26,17 +26,17 @@ const REASON: Record<string, string> = {
 const PB_SHORT_LABEL = Object.fromEntries(PB_BADGE_SPECS.map((s) => [s.key, s.shortLabel])) as Record<string, string>;
 
 export default async function Profile({ params, searchParams }: {
-  params: Promise<{ handle: string }>; searchParams: Promise<{ intervals?: string; welcome?: string }>;
+  params: Promise<{ handle: string }>; searchParams: Promise<{ intervals?: string; strava?: string; welcome?: string }>;
 }) {
   const { handle } = await params;
   const q = await searchParams;
   const viewer = await currentMember();
   const store = await getStore();
   const now = Date.now();
-  // Auto-sync Intervals.icu if the signed-in owner visits their own profile and last sync was > 15 min ago
+  // Auto-sync Intervals.icu & Strava if the signed-in owner visits their own profile and last sync was > 15 min ago
   if (viewer && viewer.handle === handle) {
     await Promise.race([
-      syncIfStale(store, getProvider(), viewer.id, now).catch(() => null),
+      syncIfStale(store, getProvider(), viewer.id, now, undefined, getStravaProvider()).catch(() => null),
       new Promise((resolve) => setTimeout(resolve, 4500)),
     ]);
   }
@@ -44,8 +44,10 @@ export default async function Profile({ params, searchParams }: {
   if (!p) notFound();
   const { member, level } = p;
   const extras = loadCrmState().profileExtrasByUserId[member.id] ?? { bio: "", instagram: "", updatedAt: "" };
-  const integ = p.isOwner ? await store.integration(member.id) : null;
+  const intervalsInteg = p.isOwner ? await store.integration(member.id, "intervals") : null;
+  const stravaInteg = p.isOwner ? await store.integration(member.id, "strava") : null;
   const isMockIntervals = p.isOwner ? getProvider().name === "intervals-mock" : false;
+  const stravaConfigured = p.isOwner ? isStravaConfigured() : false;
   const geminiConfigured = Boolean(process.env.GEMINI_API_KEY?.trim());
 
   const runBadges = p.badges.all.filter((b) => b.category !== "yoga");
@@ -105,7 +107,18 @@ export default async function Profile({ params, searchParams }: {
         )}
       </Panel>
 
-      {p.isOwner && <Connection integ={integ} note={q.intervals} handle={member.handle} welcome={q.welcome === "1"} isMock={isMockIntervals} />}
+      {p.isOwner && (
+        <Connection
+          intervalsInteg={intervalsInteg}
+          stravaInteg={stravaInteg}
+          stravaConfigured={stravaConfigured}
+          intervalsNote={q.intervals}
+          stravaNote={q.strava}
+          handle={member.handle}
+          welcome={q.welcome === "1"}
+          isMock={isMockIntervals}
+        />
+      )}
 
       {p.hidden ? (
         <Panel title="Profil privat"><p className="text-sm">{member.displayName} memilih menyembunyikan dashboard-nya.</p></Panel>

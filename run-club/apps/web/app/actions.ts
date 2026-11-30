@@ -9,12 +9,12 @@ import QRCode from "qrcode";
 import { redirect } from "next/navigation";
 import { eventConfig, qrToken, type ClubEvent } from "@/lib/events";
 import {
-  acceptYogaConsent, authUser, checkinQr, createEvent, disconnectIntervals, mode, qrSecret, roleForEmail, siteUrl,
-  syncMember, type CheckinResult, claimTimer, classAward, currentMember, DEMO_COOKIE, flags, getStore, isDemo, rejectAttempt,
+  acceptYogaConsent, authUser, checkinQr, createEvent, disconnectIntervals, disconnectProvider, mode, qrSecret, roleForEmail, siteUrl,
+  syncAll, syncMember, syncStravaMember, toStored, type CheckinResult, claimTimer, classAward, currentMember, DEMO_COOKIE, flags, getStore, isDemo, rejectAttempt,
   reviewActivity, setWaVerified, startTimer, type ClaimOutcome,
 } from "@/lib/data";
 import { generateUniqueHandle, validateNickname } from "@/lib/nickname";
-import { getProvider } from "@/lib/providers";
+import { getProvider, getStravaProvider, MAX_ACTIVITY_FILE_BYTES, parseActivityFile } from "@/lib/providers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient as createSupabase } from "@/lib/supabase/server";
 import { normalizeAvatar, randomAvatar, type AvatarColors } from "@/lib/world/sprite";
@@ -218,18 +218,70 @@ export async function syncNow() {
   const m = await me();
   await syncMember(await getStore(), getProvider(), m.id, Date.now());
   revalidatePath(`/u/${m.handle}`);
+  revalidatePath("/world");
 }
 
 export async function disconnectNow() {
   const m = await me();
-  await disconnectIntervals(await getStore(), getProvider(), m);
+  await disconnectProvider(await getStore(), getProvider(), "intervals", m);
   revalidatePath(`/u/${m.handle}`);
+  revalidatePath("/world");
+}
+
+export async function syncStravaNow() {
+  const m = await me();
+  const provider = getStravaProvider(process.env, await site());
+  if (!provider) return;
+  await syncStravaMember(await getStore(), provider, m.id, Date.now());
+  revalidatePath(`/u/${m.handle}`);
+  revalidatePath("/world");
+}
+
+export async function disconnectStravaNow() {
+  const m = await me();
+  const provider = getStravaProvider(process.env, await site());
+  await disconnectProvider(await getStore(), provider, "strava", m);
+  revalidatePath(`/u/${m.handle}`);
+  revalidatePath("/world");
+}
+
+export async function uploadActivityFile(_prev: FormState, formData: FormData): Promise<FormState> {
+  const m = await me();
+  const f = formData.get("file");
+  if (!(f instanceof File) || f.size === 0) return { ok: false, message: "Pilih file .FIT atau .GPX dulu." };
+  if (f.size > MAX_ACTIVITY_FILE_BYTES) return { ok: false, message: "Ukuran file maksimal 10 MB." };
+  try {
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    const act = parseActivityFile(f.name, bytes, m.id);
+    const stored = toStored(act);
+    const store = await getStore();
+    await store.upsertActivities([stored]);
+    await syncAll(store, m.id, Date.now());
+    revalidatePath(`/u/${m.handle}`);
+    revalidatePath("/world");
+    revalidatePath("/");
+    const kmStr = (act.distanceM / 1000).toFixed(2).replace(".", ",");
+    if (!stored.counted) {
+      return { ok: true, message: `File ${f.name} (${kmStr} km) tersimpan, tapi tidak dihitung XP (${stored.flagReasons.join(", ") || act.type}).` };
+    }
+    if (stored.flagged) {
+      return { ok: true, message: `File ${f.name} (${kmStr} km) tersimpan & menunggu review admin.` };
+    }
+    return { ok: true, message: `Berhasil! ${kmStr} km (${act.deviceName ?? "Upload"}) masuk & XP sudah dihitung.` };
+  } catch (e) {
+    return { ok: false, message: `Gagal membaca file: ${(e as Error).message}` };
+  }
 }
 
 export async function deleteAccount(formData: FormData) {
   const m = await me();
   if (String(formData.get("confirm") ?? "") !== m.handle) redirect(`/u/${m.handle}?delete=confirm`);
   const store = await getStore();
+  const strava = getStravaProvider(process.env, await site());
+  if (strava) {
+    const stInteg = await store.integration(m.id, "strava");
+    if (stInteg?.token) await strava.disconnect(stInteg.token).catch(() => undefined);
+  }
   await disconnectIntervals(store, getProvider(), m);
   await store.deleteMember(m.id);
   if (mode() === "supabase") {

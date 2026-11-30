@@ -40,9 +40,13 @@ export interface StoredLedgerEntry extends LedgerEntry {
   createdAt: string;
 }
 
-/** A member's Intervals.icu connection. The token lives in Supabase Vault in production. */
+/** Supported OAuth activity providers stored in public.integrations. */
+export type IntegrationProvider = "intervals" | "strava";
+
+/** A member's provider connection (Intervals.icu or Strava). The token lives in Supabase Vault in production. */
 export interface Integration {
   userId: string;
+  provider: IntegrationProvider;
   athleteId: string;
   scopes: string;
   token: string;
@@ -106,12 +110,15 @@ export interface Store {
   addAttempt(a: YogaAttempt): Promise<void>;
   updateAttempt(id: string, patch: Partial<YogaAttempt>): Promise<void>;
 
-  saveIntegration(i: { userId: string; athleteId: string; scopes: string; token: string; at: number }): Promise<void>;
-  integration(userId: string): Promise<Integration | null>;
-  integrationByAthlete(athleteId: string): Promise<Integration | null>;
-  integrations(): Promise<Integration[]>;
-  markSynced(userId: string, at: number, error: string | null): Promise<void>;
-  /** Disconnect: forget the token, the runs and the XP they earned (SPEC §3, §11). */
+  saveIntegration(i: { userId: string; provider?: IntegrationProvider; athleteId: string; scopes: string; token: string; at: number }): Promise<void>;
+  integration(userId: string, provider?: IntegrationProvider): Promise<Integration | null>;
+  userIntegrations(userId: string): Promise<Integration[]>;
+  integrationByAthlete(athleteId: string, provider?: IntegrationProvider): Promise<Integration | null>;
+  integrations(provider?: IntegrationProvider): Promise<Integration[]>;
+  markSynced(userId: string, at: number, error: string | null, provider?: IntegrationProvider): Promise<void>;
+  /** Remove a single provider connection and its synced activities (keeps other providers' data). */
+  removeProviderData(userId: string, provider: IntegrationProvider): Promise<void>;
+  /** Disconnect: forget all tokens, runs and the XP they earned (SPEC §3, §11). */
   removeRunData(userId: string): Promise<void>;
 
   events(): Promise<ClubEvent[]>;
@@ -202,19 +209,57 @@ export class MemoryStore implements Store {
     if (cur) this.atts.set(id, { ...cur, ...patch });
   }
 
-  async saveIntegration(i: { userId: string; athleteId: string; scopes: string; token: string; at: number }) {
-    this.ints.set(i.userId, { userId: i.userId, athleteId: i.athleteId, scopes: i.scopes, token: i.token, connectedAt: i.at,
-                              lastSyncedAt: null, syncError: null });
+  async saveIntegration(i: { userId: string; provider?: IntegrationProvider; athleteId: string; scopes: string; token: string; at: number }) {
+    const provider: IntegrationProvider = i.provider ?? "intervals";
+    const key = `${i.userId}:${provider}`;
+    const prev = this.ints.get(key);
+    this.ints.set(key, {
+      userId: i.userId,
+      provider,
+      athleteId: i.athleteId,
+      scopes: i.scopes,
+      token: i.token,
+      connectedAt: i.at,
+      lastSyncedAt: prev && prev.athleteId === i.athleteId ? prev.lastSyncedAt : null,
+      syncError: null,
+    });
   }
-  async integration(userId: string) { return this.ints.get(userId) ?? null; }
-  async integrationByAthlete(athleteId: string) { return [...this.ints.values()].find((i) => i.athleteId === athleteId) ?? null; }
-  async integrations() { return [...this.ints.values()]; }
-  async markSynced(userId: string, at: number, error: string | null) {
-    const cur = this.ints.get(userId);
-    if (cur) this.ints.set(userId, { ...cur, lastSyncedAt: error ? cur.lastSyncedAt : at, syncError: error });
+  async integration(userId: string, provider: IntegrationProvider = "intervals") {
+    return this.ints.get(`${userId}:${provider}`) ?? null;
+  }
+  async userIntegrations(userId: string) {
+    return [...this.ints.values()].filter((i) => i.userId === userId);
+  }
+  async integrationByAthlete(athleteId: string, provider: IntegrationProvider = "intervals") {
+    return [...this.ints.values()].find((i) => i.provider === provider && i.athleteId === athleteId) ?? null;
+  }
+  async integrations(provider?: IntegrationProvider) {
+    const all = [...this.ints.values()];
+    return provider ? all.filter((i) => i.provider === provider) : all;
+  }
+  async markSynced(userId: string, at: number, error: string | null, provider: IntegrationProvider = "intervals") {
+    const key = `${userId}:${provider}`;
+    const cur = this.ints.get(key);
+    if (cur) this.ints.set(key, { ...cur, lastSyncedAt: error ? cur.lastSyncedAt : at, syncError: error });
+  }
+  async removeProviderData(userId: string, provider: IntegrationProvider) {
+    this.ints.delete(`${userId}:${provider}`);
+    const isStrava = provider === "strava";
+    for (const [k, a] of [...this.acts.entries()]) {
+      if (a.userId !== userId) continue;
+      const matches = isStrava
+        ? a.source === "STRAVA_DIRECT" || a.id.startsWith("strava:")
+        : a.source !== "STRAVA_DIRECT" && a.source !== "FILE_UPLOAD" && !a.id.startsWith("strava:") && !a.id.startsWith("file:");
+      if (matches) this.acts.delete(k);
+    }
+    const remaining = [...this.acts.values()].filter((a) => a.userId === userId);
+    if (remaining.length === 0) {
+      this.led = this.led.filter((e) => !(e.userId === userId && ["activity", "week", "event"].includes(e.sourceType)));
+      this.keys = new Set(this.led.map((e) => e.idempotencyKey));
+    }
   }
   async removeRunData(userId: string) {
-    this.ints.delete(userId);
+    for (const k of [...this.ints.keys()]) if (k.startsWith(`${userId}:`)) this.ints.delete(k);
     for (const k of [...this.acts.keys()]) if (k.startsWith(`${userId}:`)) this.acts.delete(k);
     this.led = this.led.filter((e) => !(e.userId === userId && ["activity", "week", "event"].includes(e.sourceType)));
     this.keys = new Set(this.led.map((e) => e.idempotencyKey));

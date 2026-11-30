@@ -34,7 +34,9 @@ flowchart LR
   - **Tidak boleh simbol dan emoji.**
   - *(Teknis: `handle` URL `/u/...` tetap di-generate otomatis & unik di belakang layar dari nickname supaya link profil & relasi DB tidak rusak.)*
 
-### B. Integrasi Intervals.icu (Bug Fix)
+### B. Integrasi Jam & Aktivitas (Strava Direct + `.FIT`/`.GPX` + Intervals.icu)
+- [x] **Strava Direct OAuth + Auto-Refresh + Webhook** (`/api/strava/*`, `lib/providers/strava.ts`, migration `20261130000000_strava_provider.sql`) — supaya G-SHOCK GBD-H2000 (CASIO WATCHES), Apple Watch, Huawei, Amazfit, Samsung, Xiaomi bisa auto-sync langsung!
+- [x] **Upload `.FIT` / `.GPX` langsung di Profil** (`lib/providers/file-import.ts`, `FileUploadForm.tsx`) — jalur cadangan universal dengan idempotency hash.
 - [x] **Fix gagal connect di `/onboarding/connect`** (*"Tidak bisa masuk lewat interval icu"*).
 - [x] **Fix tombol Connect Intervals.icu di halaman Profil** (*"kenapa klik profile ga bisa connect interval"*).
 - [x] Pastikan pesan error jelas jika config/OAuth bermasalah, dan callback kembali mulus ke `/create` (saat onboarding) atau `/u/[handle]` (saat dari profil).

@@ -6,7 +6,7 @@
 import type { Checkin, CheckinMethod, ClubEvent, EventKind } from "../events";
 import type { LedgerEntry } from "../xp/types";
 import type { Side, Stars } from "../yoga";
-import type { Integration, Member, Store, StoredActivity, StoredLedgerEntry, YogaAttempt, YogaTimer } from "./store";
+import type { Integration, IntegrationProvider, Member, Store, StoredActivity, StoredLedgerEntry, YogaAttempt, YogaTimer } from "./store";
 
 export interface Sql {
   query<T = Row>(text: string, params?: unknown[]): Promise<T[]>;
@@ -236,10 +236,11 @@ export class SqlStore implements Store {
   }
 
   // Tokens go to Supabase Vault: the table only keeps the secret's id.
-  async saveIntegration(i: { userId: string; athleteId: string; scopes: string; token: string; at: number }) {
-    const secretName = `intervals:${i.userId}`;
+  async saveIntegration(i: { userId: string; provider?: IntegrationProvider; athleteId: string; scopes: string; token: string; at: number }) {
+    const provider: IntegrationProvider = i.provider ?? "intervals";
+    const secretName = `${provider}:${i.userId}`;
     const old = await this.db.query<{ access_token_secret_id: string | null }>(
-      "select access_token_secret_id from public.integrations where user_id::text = $1 and provider = 'intervals'", [i.userId]);
+      "select access_token_secret_id from public.integrations where user_id::text = $1 and provider = $2", [i.userId, provider]);
     let secretId = old[0]?.access_token_secret_id ?? null;
     if (!secretId) {
       const existing = await this.db.query<{ id: string }>(
@@ -249,36 +250,72 @@ export class SqlStore implements Store {
     if (secretId) {
       await this.db.query("select vault.update_secret($1::uuid, $2)", [secretId, i.token]);
     } else {
+      const desc = provider === "strava" ? "Strava OAuth tokens" : "Intervals.icu access token";
       const [r] = await this.db.query<{ id: string }>("select vault.create_secret($1, $2, $3) as id",
-                                                       [i.token, secretName, "Intervals.icu access token"]);
+                                                       [i.token, secretName, desc]);
       secretId = r.id;
     }
     await this.db.query(
       `insert into public.integrations (user_id, provider, athlete_id, access_token_secret_id, scopes, connected_at, revoked_at, sync_error)
-       values ($1::uuid, 'intervals', $2, $3::uuid, $4, $5::timestamptz, null, null)
+       values ($1::uuid, $2, $3, $4::uuid, $5, $6::timestamptz, null, null)
        on conflict (user_id, provider) do update set athlete_id = excluded.athlete_id,
          access_token_secret_id = excluded.access_token_secret_id, scopes = excluded.scopes,
          connected_at = excluded.connected_at, revoked_at = null, sync_error = null`,
-      [i.userId, i.athleteId, secretId, i.scopes, ts(i.at)]);
+      [i.userId, provider, i.athleteId, secretId, i.scopes, ts(i.at)]);
   }
   private async integrationsWhere(where: string, params: unknown[]): Promise<Integration[]> {
     const rows = await this.db.query(
       `select i.*, s.decrypted_secret as token from public.integrations i
        left join vault.decrypted_secrets s on s.id = i.access_token_secret_id
-       where i.provider = 'intervals' and i.revoked_at is null ${where}`, params);
-    return rows.map((r) => ({ userId: String(r.user_id), athleteId: String(r.athlete_id), scopes: String(r.scopes),
-                              token: String(r.token ?? ""), connectedAt: ms(r.connected_at),
-                              lastSyncedAt: r.last_synced_at ? ms(r.last_synced_at) : null, syncError: (r.sync_error as string) ?? null }));
+       where i.revoked_at is null ${where}`, params);
+    return rows.map((r) => ({
+      userId: String(r.user_id),
+      provider: (String(r.provider) === "strava" ? "strava" : "intervals") as IntegrationProvider,
+      athleteId: String(r.athlete_id),
+      scopes: String(r.scopes),
+      token: String(r.token ?? ""),
+      connectedAt: ms(r.connected_at),
+      lastSyncedAt: r.last_synced_at ? ms(r.last_synced_at) : null,
+      syncError: (r.sync_error as string) ?? null,
+    }));
   }
-  async integration(userId: string) { return (await this.integrationsWhere("and i.user_id::text = $1", [userId]))[0] ?? null; }
-  async integrationByAthlete(athleteId: string) {
-    return (await this.integrationsWhere("and i.athlete_id = $1", [athleteId]))[0] ?? null;
+  async integration(userId: string, provider: IntegrationProvider = "intervals") {
+    return (await this.integrationsWhere("and i.user_id::text = $1 and i.provider = $2", [userId, provider]))[0] ?? null;
   }
-  async integrations() { return this.integrationsWhere("", []); }
-  async markSynced(userId: string, at: number, error: string | null) {
+  async userIntegrations(userId: string) {
+    return this.integrationsWhere("and i.user_id::text = $1", [userId]);
+  }
+  async integrationByAthlete(athleteId: string, provider: IntegrationProvider = "intervals") {
+    return (await this.integrationsWhere("and i.athlete_id = $1 and i.provider = $2", [athleteId, provider]))[0] ?? null;
+  }
+  async integrations(provider?: IntegrationProvider) {
+    return provider
+      ? this.integrationsWhere("and i.provider = $1", [provider])
+      : this.integrationsWhere("", []);
+  }
+  async markSynced(userId: string, at: number, error: string | null, provider: IntegrationProvider = "intervals") {
     await this.db.query(
       `update public.integrations set sync_error = $3, last_synced_at = case when $3::text is null then $2::timestamptz else last_synced_at end
-       where user_id::text = $1`, [userId, ts(at), error]);
+       where user_id::text = $1 and provider = $4`, [userId, ts(at), error, provider]);
+  }
+  async removeProviderData(userId: string, provider: IntegrationProvider) {
+    const ids = await this.db.query<{ access_token_secret_id: string | null }>(
+      "select access_token_secret_id from public.integrations where user_id::text = $1 and provider = $2", [userId, provider]);
+    await this.db.query("delete from public.integrations where user_id::text = $1 and provider = $2", [userId, provider]);
+    for (const r of ids) if (r.access_token_secret_id) await this.db.query("delete from vault.secrets where id = $1::uuid", [r.access_token_secret_id]);
+    if (provider === "strava") {
+      await this.db.query(
+        "delete from public.activities where user_id::text = $1 and (source = 'STRAVA_DIRECT' or provider_activity_id like 'strava:%')",
+        [userId]);
+    } else {
+      await this.db.query(
+        "delete from public.activities where user_id::text = $1 and coalesce(source, '') not in ('STRAVA_DIRECT', 'FILE_UPLOAD') and provider_activity_id not like 'strava:%' and provider_activity_id not like 'file:%'",
+        [userId]);
+    }
+    const rem = await this.db.query<{ c: string }>("select count(*) as c from public.activities where user_id::text = $1", [userId]);
+    if (Number(rem[0]?.c ?? 0) === 0) {
+      await this.db.query("delete from public.xp_ledger where user_id::text = $1 and source_type in ('activity', 'week', 'event')", [userId]);
+    }
   }
   async removeRunData(userId: string) {
     const ids = await this.db.query<{ access_token_secret_id: string | null }>(

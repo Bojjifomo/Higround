@@ -19,7 +19,7 @@ Pilih salah satu:
 
 - **SQL Editor** (paling gampang): buka **SQL Editor → New query**, tempel isi
   `run-club/supabase/migrations/20261124000000_init.sql`, **Run**. Ulangi untuk
-  `20261125000000_app_store.sql`. Urutannya harus begitu.
+  `20261125000000_app_store.sql` dan `20261130000000_strava_provider.sql`. Urutannya harus begitu.
 - **Supabase CLI**: dari folder `run-club/`, jalankan `supabase link --project-ref <ref>` lalu `supabase db push`.
 
 Token Intervals.icu disimpan terenkripsi di **Vault**. Biasanya sudah aktif di project baru; kalau belum,
@@ -67,6 +67,20 @@ Di app OAuth Intervals.icu (Settings → Apps → app lu):
 
 Env: `INTERVALS_CLIENT_ID`, `INTERVALS_REDIRECT_URI` (URL di atas), `INTERVALS_WEBHOOK_SECRET`.
 `INTERVALS_CLIENT_SECRET` biarkan kosong (public client).
+
+## 5b. Strava Direct (untuk G-SHOCK GBD-H2000, Apple Watch, Huawei, Amazfit, dll)
+
+Supaya member yang jamnya hanya konek ke Strava (seperti **G-SHOCK GBD-H2000 lewat CASIO WATCHES**) bisa auto-sync tanpa terblokir aturan perantara Intervals.icu:
+
+1. Buka https://www.strava.com/settings/api → buat/buka API Application.
+2. Isi **Authorization Callback Domain** persis dengan domain app kamu (tanpa `https://`, mis. `higround-runclub.tail7f2fff.ts.net`).
+3. Salin **Client ID** dan **Client Secret** ke `.env.local`:
+   - `STRAVA_CLIENT_ID=<client_id>`
+   - `STRAVA_CLIENT_SECRET=<client_secret>`
+   - `STRAVA_REDIRECT_URI=https://<alamat-app>/api/strava/callback`
+   - Opsional (untuk push webhook instan): `STRAVA_VERIFY_TOKEN=<string-acak>` + daftarkan subscription ke `https://<alamat-app>/api/strava/webhook`.
+4. Jalankan migration `run-club/supabase/migrations/20261130000000_strava_provider.sql` di Supabase SQL Editor (mengizinkan `provider = 'strava'` di tabel `public.integrations`).
+5. *Catatan aturan Strava API*: Jangan pernah kirim aktivitas `source = 'STRAVA_DIRECT'` ke model AI/ML eksternal (seperti Gemini), dan pertahankan label *"Powered by Strava"* di UI.
 
 ## 6. Deploy
 

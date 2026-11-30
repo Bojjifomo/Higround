@@ -40,5 +40,5 @@ function publicOrigin(request: NextRequest): string {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|api/intervals/webhook|api/cron).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|api/intervals/webhook|api/strava/webhook|api/cron).*)"],
 };
