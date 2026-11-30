@@ -40,7 +40,8 @@ def main(month):
     if (src / "manual.json").exists():
         items += hgfin.manual_items(json.loads((src / "manual.json").read_text()))
     history = []
-    form_csv, form_json = src / "form_v2.csv", src / "form_v2.json"
+    form_csv = next((p for p in (src / "form.csv", src / "form_v2.csv") if p.exists()), src / "form_v2.csv")
+    form_json = src / "form_v2.json"
     if form_csv.exists():  # Google Sheets > File > Download > CSV of tab 'Form Responses 2'
         history = hgfin.parse_form_v2(list(csv.reader(open(form_csv, encoding="utf-8-sig"))))
     elif form_json.exists():
