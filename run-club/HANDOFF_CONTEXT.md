@@ -1,57 +1,66 @@
-# Handoff Context — Higround Run Club (Sesi v1–v3 → Lanjut v4)
+# Handoff Context — Higround Run Club (Full Snapshot per 30 Nov 2026)
 
-Dokumen ini merangkum 100% konteks, keputusan desain, arsitektur, aturan repo publik, dan status live deploy dari sesi pengembangan sebelumnya agar agent di Cloud Project (`Bojjifomo/Higround`) bisa langsung melanjutkan tanpa kehilangan konteks.
+Dokumen ini merangkum 100% konteks, keputusan desain, arsitektur, aturan repo publik, integrasi Strava/Intervals, dan status live deploy hingga **Fase A–K + Strava Direct + Upload `.FIT`/`.GPX`** agar akun Antigravity khusus Higround bisa langsung melanjutkan pengembangan tanpa kehilangan konteks.
 
 ---
 
-## 1. Visi Produk & Referensi yang Disepakati User
+## 1. Visi Produk & Referensi yang Disepakati
 
 ### A. Visual & Rasa Game
-- **Kairosoft** (feel cozy, hidup, animasi chibi, SFX retro crispy)
-- **WorkAdventure / Gather.town** (dunia pixel 2D custom, member online kelihatan di peta, klik karakter buka profil)
+- **Kairosoft** (feel cozy, hidup, animasi chibi halus, SFX retro crispy)
+- **WorkAdventure / Gather.town** (dunia pixel 2D custom, member online kelihatan di peta, klik karakter langsung buka profil)
 - **Habitica** (RPG pixel yang mengubah kebiasaan nyata jadi XP, party quest, modal level-up)
-- **SnowHex Pixel Character Maker** (layout character creator: preview tengah dengan pose, palet warna di kanan/atas, tab kategori + grid ikon visual di bawah)
-- **Akurasi Ruko Asli**: semua layout lantai 1 & lantai 2 mengacu pada 10 foto ruko Higround Harapan Indah di `run-club/reference/photos/`.
+- **SnowHex Pixel Character Maker** (layout character creator: preview tengah dengan pose, palet warna, tab kategori + zoomed preview grid)
+- **Akurasi Ruko Asli**: layout lantai 1 & lantai 2 mengacu pada foto ruko Higround Harapan Indah di `run-club/reference/photos/`.
 
 ### B. Referensi Game Loop & Integrasi Kafe
 - **NIKELAND**: event dunia aktif saat member benar-benar olahraga.
 - **Chipotle Burrito Builder & Starbucks Rewards**: quest/tier di game berujung hadiah/voucher kafe yang bisa ditukar di kasir atau giveaway.
-- **Pokémon GO × McDonald's Indonesia**: bonus check-in QR di lokasi ruko fisik.
-- **Zombies, Run!**: akumulasi lari komunitas mengisi/meng-upgrade prop dekorasi di ruko (lampu string, balon maskot, piala emas).
+- **Pokémon GO × McDonald's Indonesia**: bonus check-in QR di lokasi ruko fisik (Event + Daily Coffee Check-in QR).
+- **Zombies, Run!**: akumulasi lari komunitas meng-upgrade prop dekorasi ruko (lampu string, balon maskot, piala emas).
 - **Pikmin Bloom**: jejak visual langkah kaki di peta setelah lari.
-- **Zwift**: dunia terlihat ramai saat orang aktif.
+- **Zwift**: dunia terlihat hidup saat orang aktif.
 - **Runaddicts**: format event lokal & papan klub mingguan Indonesia.
 
-### C. Stack Motion, Audio & 3D yang Sudah Diintegrasikan (dari Diskusi Tools Muse)
-1. **Tone.js (`lib/audio/sfx.ts`)**: SFX retro 8-bit (`pop`, `select`, `dice`, `cheer`, `cashier`, `starDing`, `levelUp`) + BGM toggle + ding bintang timer Yoga (+ Screen Wake Lock API). *(Catatan v4: BGM akan di-upgrade ke Playlist Higround.)*
+### C. Stack Motion, Audio, 3D & Realtime
+1. **Tone.js (`lib/audio/sfx.ts`)**: SFX retro 8-bit (`pop`, `select`, `dice`, `cheer`, `cashier`, `starDing`, `levelUp`) + ding timer Yoga (+ Screen Wake Lock API). BGM utama menggunakan embed playlist resmi Higround di Spotify.
 2. **`@react-spring/web` (`components/SpringUI.tsx`)**: fisika pegas (`SpringPop`, `SpringBounce`, `AnimatedNumber`, `LevelUpModal`).
-3. **Blender 2:1 Orthographic Pixel Studio (`run-club/tools/blender_higround_studio.py`)**: mendukung native Blender 4.x `bpy` DAN mode `--standalone` pure-Python 3D ortho rasterizer; menghasilkan 4 render 3D ruko di `public/assets/world/blender/`.
-4. **Remotion (`remotion/RunStoryVideo.tsx`, `app/share/`)**: studio preview & export IG Story 9:16 (PNG 1080×1920 + WebM). *(Catatan v4: akan diperluas ke Share per Run & finalisasi layout.)*
+3. **Blender 2:1 Orthographic Pixel Studio (`run-club/tools/blender_higround_studio.py`)**: mendukung native Blender 4.x `bpy` dan `--standalone` pure-Python 3D ortho rasterizer (`public/assets/world/blender/`).
+4. **Remotion (`remotion/RunStoryVideo.tsx`, `app/share/`)**: studio preview & export IG Story 9:16 (PNG 1080×1920, Transparent Sticker Overlay, dan WebM) termasuk Share per Run + deteksi Run Buddy.
+5. **PWA + Supabase Realtime (`components/PwaAndTelemetry.tsx`, `lib/realtime/worldRealtime.ts`)**: manifest, service worker, multiplayer realtime presence & telemetry error reporting.
 
 ---
 
-## 2. Apa yang Sudah Dibangun & Live (Commit `ae2fe81`)
+## 2. Status Terkini Kodebase (`claude/lucid-meitner-sectkx`)
 
 Branch utama repo: **`claude/lucid-meitner-sectkx`**.  
 App Next.js berada di: **`run-club/apps/web`**.
 
-- **Commit `2aea88d` (v1)**:
-  - Pipeline aset `run-club/tools/build_world_assets.py` (memakai aset CC0 `PtDesigns` & `intellikat` + landmark/maskot Higround).
-  - Onboarding flow: `/login` → `/onboarding` → `/onboarding/connect` → `/create` (SnowHex Character Creator) → `/world`.
-  - Cookie `hg_iv_next` pada `app/api/intervals/connect/route.ts` & `callback/route.ts`.
-- **Commit `dd1f38f` (v2)**:
-  - 66 shaded pixel sprites (`public/assets/world/manifest.json`) mencakup seluruh furnitur ruko L1 & L2.
-  - Chibi sprite engine 28×36 (`lib/world/sprite.ts`, `components/Avatar.tsx`) dengan 6 pose animasi (`idle`, `walk`, `run`, `sit`, `stretch`, `yoga`). 100% backward-compatible dengan kolom Supabase `profiles.avatar` JSONB (tanpa butuh migrasi SQL baru).
-  - Diorama interaktif (`game/createWorldGame.ts`), RPG HUD (`app/world/WorldClient.tsx`, `WorldDrawers.tsx`), Club Party Quest, Leaderboard mingguan, dan sistem Cafe Rewards (`lib/rewards/index.ts`).
-- **Commit `ae2fe81` (v3)**:
-  - Integrasi `tone`, `@react-spring/web`, `remotion`, `@remotion/player`.
-  - Blender 2:1 ortho studio pipeline + 4 sprite 3D arsitektur ruko.
-  - Halaman `/share` (Remotion IG Story Studio).
-- **Baseline Verifikasi terakhir**:
-  - `npm test`: 125 passed, 1 skipped (termasuk PGlite SQL store + RLS + sprite/manifest/rewards).
-  - `npm run typecheck`: 0 errors.
-  - `npm run lint`: 0 warnings/errors.
-  - `npm run build`: clean production build.
+### Fitur yang Sudah Dibangun & Live
+- **v1–v3 (Fondasi Pixel World, Diorama & Audio/Motion)**:
+  - Pipeline aset `run-club/tools/build_world_assets.py` (66 shaded sprites CC0 `PtDesigns` + `intellikat` + landmark & maskot Higround).
+  - Onboarding flow: `/login` → `/onboarding` → `/onboarding/connect` → `/create` → `/world`.
+- **Fase A–D (Mobile UX, Character Creator v2, Profil v2 & Gameplay `/world`)**:
+  - Nickname-only onboarding (tanpa input username; auto-generate unique `handle`; anti simbol/emoji).
+  - Online-only presence di `/world` (`/api/world/presence`), HUD mobile portrait bebas tumpang tindih, touch-pan peta HP, player auto-focus, Virtual Gamepad + auto-walk fallback, Leaderboard KM + medali unik Top 1–3 di atas kepala, Menu Higround (`config/cafe_menu.json`), link Google Maps Review, Yoga Quest lock sementara.
+  - Character Creator v2 (`36×48` smooth sprites, 10 ekspresi termasuk mata sipit & wajah lucu/negatif, 5 atasan, 3 bawahan, 6 sepatu unik, alignment topi + topeng, 3 aksesori).
+  - Profil v2: tracking Jalan Kaki (`Walk`), tanpa elevasi & tanpa riwayat XP, KM/minggu, Heatmap 31 Hari, PB Badges (`1K`, `5K`, `10K`, `21K`, `42K`, `50K`), pemisahan Run vs Yoga Badge, Run Buddy detection, Share Story per Run.
+- **Fase E–K (AI Coach, Komunitas, Kafe Loyalty, Admin CRM & Minigame)**:
+  - MMORPG World Chat + profanity filter Bahasa Indonesia (`lib/chat/`), always-visible minimized Mini-Chat.
+  - AI Running Coach Gemini (`lib/ai/coach.ts`, `/api/coach`) dengan fallback lokal otomatis.
+  - Daily Coffee Check-in QR (`/coffee-checkin`), 5-Stamp Free Coffee & Anti-Screenshot Kasir Voucher Redemption (`/api/rewards/redeem`), Giveaway Free Drinks via Resend (`lib/email/resend.ts`), Admin Mission Control (`/admin`) + LunaPOS CSV Sync + live broadcast.
+  - Anti-freeze mobile Canvas renderer, zero-scroll iPhone UX, in-world Profile Modal popup, walk-through door/stairs floor portals, profile bio + Instagram link, in-world Feedback/Guestbook Booth, interactive tables/dance emotes, dan Yoga Rhythm Arrow Minigame.
+- **Integrasi Jam Lengkap — Strava Direct + Upload `.FIT`/`.GPX` + Intervals.icu (30 Nov 2026)**:
+  - **Strava Direct OAuth + Auto-Refresh + Webhook** (`lib/providers/strava.ts`, `/api/strava/connect`, `/callback`, `/webhook`, migration `20261130000000_strava_provider.sql`): khusus mendukung **G-SHOCK GBD-H2000 (CASIO WATCHES)**, Apple Watch, Huawei, Amazfit, Samsung, Xiaomi, dll tanpa terblokir aturan perantara Intervals.icu.
+  - **Upload `.FIT` / `.GPX` Manual** (`lib/providers/file-import.ts`, `FileUploadForm.tsx`): parser pure-TypeScript zero-dependency dengan idempotency hash (`file:<sha256-16>`), mendukung GPX & binary FIT (termasuk `302 = CASIO G-SHOCK`).
+  - **Auto-sync multi-provider**: `syncIfStale` (tiap ≥15 menit saat buka `/world` atau Profil), `/api/cron/sync`, dan `/api/admin/sync-all` otomatis menyinkronkan baik Intervals.icu maupun Strava Direct.
+  - **Kepatuhan Strava API**: badge *"Powered by Strava"* tampil di UI, manual Strava runs (`manual: true`) diblokir anti-cheat, dan `/api/coach` otomatis memakai coach lokal (tidak pernah mengirim data `STRAVA_DIRECT` ke Gemini).
+
+### Baseline Verifikasi Terakhir (Commit `8569156`)
+- `npm test`: **166 passed | 1 skipped (167)** (18 test files termasuk PGlite Postgres SQL migrations, RLS, Strava OAuth/refresh/webhook, GPX + binary FIT parser, CRM, chat, coach, coffee).
+- `npm run typecheck`: 0 errors.
+- `npm run lint`: 0 warnings/errors.
+- `npm run build`: clean production build (`next build`).
 
 ---
 
@@ -59,12 +68,19 @@ App Next.js berada di: **`run-club/apps/web`**.
 
 1. **Repo ini PUBLIC (`Bojjifomo/Higround`)**:
    - **JANGAN PERNAH** commit atau push aset vendor non-redistributable (`run-club/assets/vendor/` — Cryovex, Kabukidanshi, dotplays). Folder tersebut sengaja di-gitignore. Lihat `run-club/ASSET_LICENSES.md`.
-   - **JANGAN PERNAH** commit `.env.local`, API key, database URL, atau data pribadi (email pribadi, IP internal).
+   - **JANGAN PERNAH** commit `.env.local`, API key, client secret, database URL, atau data pribadi (email pribadi, IP internal).
    - Hanya aset berlisensi **CC0** (`PtDesigns`, `intellikat`) dan aset original Higround yang boleh masuk repo.
-2. **Jangan sentuh folder di luar `run-club/`** (misalnya `finance/`).
-3. **Kompatibilitas Supabase**:
-   - Perubahan pada `profiles.avatar` JSONB sebaiknya tetap opsional & backward-compatible dengan `normalizeAvatar()` di `lib/world/sprite.ts` agar member lama tidak error.
-   - Jika butuh tabel/kolom baru (mis. untuk Chat, Giveaway, atau Walk tracking), buat file SQL migration baru di `run-club/supabase/migrations/` dan infokan user untuk menjalankannya di Supabase SQL Editor.
+2. **Jangan sentuh folder di luar `run-club/`** (misalnya `finance/`) kecuali diminta eksplisit.
+3. **Kepatuhan Strava API Agreement**:
+   - Jangan pernah kirim aktivitas dengan `source === "STRAVA_DIRECT"` ke model AI/ML eksternal (seperti Gemini).
+   - Pertahankan label *"Powered by Strava"* pada UI koneksi Strava.
+   - Akun Strava Standard Tier mulai dari 1 atlet → self-upgrade instan ke **10 atlet** → submit Strava Developer Program Review Form saat mendekati 10 atlet untuk naik hingga 9.999 atlet.
+4. **Kompatibilitas Supabase**:
+   - Migrasi SQL saat ini (semua sudah dijalankan di Supabase produksi):
+     1. `20261124000000_init.sql`
+     2. `20261125000000_app_store.sql`
+     3. `20261130000000_strava_provider.sql`
+   - Perubahan pada `profiles.avatar` JSONB harus tetap opsional & backward-compatible dengan `normalizeAvatar()`. Jika menambah tabel/kolom baru, buat file SQL migration baru di `run-club/supabase/migrations/` dan infokan user untuk menjalankannya di Supabase SQL Editor.
 
 ---
 
@@ -72,22 +88,18 @@ App Next.js berada di: **`run-club/apps/web`**.
 
 - **Host produksi**: Mac mini (running Next.js di port `3000`, diekspos lewat Tailscale Funnel HTTPS).
 - **Folder produksi di Mac mini**: `~/higround-runclub-web/run-club/apps/web` (branch `claude/lucid-meitner-sectkx`).
-- **Process manager**: **PM2** dengan nama app **`runclub`** (auto-start via `pm2.andreas.plist`).
+- **Process manager**: **PM2** dengan nama app **`runclub`** (auto-start via launchd).
   - *Catatan*: Jangan suruh user menjalankan `npm run start` manual karena port `3000` sudah dipegang PM2 `runclub`.
 - **Command update standar di Mac mini setelah push ke GitHub**:
   ```bash
   cd ~/higround-runclub-web && git pull origin claude/lucid-meitner-sectkx && cd run-club/apps/web && npm ci && npm run build && pm2 restart runclub --update-env
   ```
-- **Env produksi**: `.env.local` sudah ada di Mac mini (`NEXT_PUBLIC_SITE_URL` sudah diset ke URL Tailscale HTTPS dan Google OAuth login sudah berhasil dites di HP).
+- **Env produksi**: `.env.local` sudah terpasang di Mac mini (Supabase, `NEXT_PUBLIC_SITE_URL`, Intervals.icu, dan Strava Direct OAuth).
 
 ---
 
-## 5. Status Saat Ini & Langkah Berikutnya
+## 5. Panduan Mulai Sesi di Akun Antigravity Khusus Higround
 
-- **Hasil QA Live Pertama (27 Nov 2026)**:
-  - Login Google via Supabase + Tailscale Funnel di HP: **BERHASIL**.
-  - Seluruh temuan bug mobile (HUD atas numpuk, peta tidak bisa touch-pan, player tidak ketemu, Intervals.icu belum connect) + permintaan rombak UX/fitur sudah dikompilasi lengkap di **`run-club/REVISI_ROADMAP_V4.md`**.
-- **Aturan Mulai Sesi Baru**:
-  - Baca **`run-club/REVISI_ROADMAP_V4.md`** dan **`run-club/SPEC.md`**.
-  - **Jangan langsung eksekusi coding sebelum user mengonfirmasi** 6 pertanyaan terbuka di Bagian 4 `REVISI_ROADMAP_V4.md` atau memberi instruksi langsung untuk mulai mengerjakan **Fase A**.
-  - Gunakan gaya komunikasi Bahasa Indonesia santai ("gue/lu"), ringkas, dan jujur soal trade-off teknis.
+- Baca `run-club/CLAUDE.md`, `run-club/HANDOFF_CONTEXT.md` (file ini), `run-club/REVISI_ROADMAP_V4.md`, dan `run-club/SPEC.md`.
+- Gunakan gaya komunikasi Bahasa Indonesia santai ("gue/lu"), ringkas, langsung ke poin, dan jujur soal trade-off teknis.
+- Setiap selesai perubahan kode: jalankan `npm test && npm run typecheck && npm run lint && npm run build`, pastikan tidak ada secret/vendor assets yang ikut ter-stage, push ke `claude/lucid-meitner-sectkx`, lalu berikan 1 baris command update Mac mini ke user.
