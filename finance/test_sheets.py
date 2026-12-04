@@ -166,9 +166,138 @@ def test_tulis_ringkasan_bulanan_creates_and_updates():
 
 def test_cli_flags():
     a0 = run_month.parse_args(["2026-11"])
-    assert a0.month == "2026-11" and not a0.form_online and not a0.tulis
-    a1 = run_month.parse_args(["2026-12", "--form-online", "--tulis"])
-    assert a1.month == "2026-12" and a1.form_online and a1.tulis
+    assert a0.month == "2026-11" and not a0.form_online and not a0.tulis and a0.backend == "auto"
+    a1 = run_month.parse_args(["2026-12", "--form-online", "--tulis", "--backend", "cli"])
+    assert a1.month == "2026-12" and a1.form_online and a1.tulis and a1.backend == "cli"
+
+
+def test_formatted_number_parsing_and_env_ids():
+    import os
+    assert sheets._as_number("Rp65,783,017") == 65783017.0
+    assert sheets._as_number("(Rp2,881,300)") == -2881300.0
+    assert sheets._as_number("-") == 0.0
+    assert abs(sheets._as_number("26.7%") - 0.267) < 1e-9
+    assert abs(sheets._as_number("54,4%") - 0.544) < 1e-9
+    assert sheets._as_number("Teks biasa") is None
+
+    with patch.dict(os.environ, {"HG_LAPORAN_SHEET_ID": "ENV_LAP", "HG_FORM_SHEET_ID": "ENV_FORM"}, clear=False):
+        ids = sheets.load_ids(path="/nonexistent/ids.json")
+        assert ids["laporan_sheet"] == "ENV_LAP" and ids["purchasing_form_sheet"] == "ENV_FORM"
+
+
+def test_cli_backend_operations():
+    ids = {"purchasing_form_sheet": "FORM_ID", "laporan_sheet": "LAP_ID"}
+    with patch.object(sheets, "_cli_run", return_value=[["Timestamp"], ["12/1/2026"]]) as mock_cli:
+        rows = sheets.baca_form(ids, backend="cli")
+        assert rows == [["Timestamp"], ["12/1/2026"]]
+        mock_cli.assert_called_once()
+
+    with patch.object(sheets, "_cli_run", return_value=[["01/11/2026"]]):
+        assert sheets.periode_sheet_saat_ini(ids, backend="cli") == (2026, 11)
+
+    with patch.object(sheets, "_cli_run", return_value="") as mock_cli:
+        sheets.tulis_payload(ids, {"clear": ["Transaksi!A5:M1000"], "write": [{"range": "Asumsi!B8", "values": [[30]]}]}, backend="cli")
+        assert mock_cli.call_args[0][0][:3] == ["mutate", "batch", "LAP_ID"]
+
+
+def test_hgfin_accuracy_fixes():
+    import datetime as dt
+    import hgfin
+
+    # 1) rupiah() 1-digit and 2-digit decimals
+    assert hgfin.rupiah("432600.5") == 432600.0
+    assert hgfin.rupiah("25000,0") == 25000.0
+    assert hgfin.rupiah("432.600,00") == 432600.0
+    assert hgfin.rupiah("Rp 1.250.000,-") == 1250000.0
+
+    # 2) extract_drive_file_id()
+    assert hgfin.extract_drive_file_id('=HYPERLINK("https://drive.google.com/open?id=1AbCdEfGhIjKlMnOpQr","Buka bukti")') == "1AbCdEfGhIjKlMnOpQr"
+    assert hgfin.extract_drive_file_id("https://drive.google.com/file/d/1XyZ9876543210AbCd/view") == "1XyZ9876543210AbCd"
+
+    # 3) parse_luna_text() with negative Total Penyesuaian and no Void block
+    sample_luna = """
+    Periode: 01/12/2026 - 31/12/2026
+    Total Penjualan         Rp. 50.000.000,00
+    Total Diskon            Rp. 1.000.000,00
+    Total Service           Rp. 0,00
+    Total Pajak             Rp. 4.900.000,00
+    Total Penyesuaian       -Rp. 15.000,00
+    TOTAL                   Rp. 53.885.000,00
+    Jumlah Invoice          700
+    Ringkasan Berdasarkan Tipe Penjualan
+    Normal                  Rp. 53.885.000,00
+    TOTAL                   Rp. 53.885.000,00
+    Ringkasan Berdasarkan Pembayaran
+    Cash                    Rp. 3.885.000,00
+    EDC                     Rp. 50.000.000,00
+    TOTAL                   Rp. 53.885.000,00
+    """
+    luna = hgfin.parse_luna_text(sample_luna)
+    assert luna["penyesuaian"] == -15000.0
+    assert luna["void"] == 0.0
+    assert luna["penjualan"] - luna["diskon"] + luna["pajak"] + luna["penyesuaian"] == luna["total"]
+
+    # 4) pure gaji reconciliation (BPJS ignored, matches exact transfer in BCA with Cek = 0)
+    g1 = {"ts": dt.datetime(2026, 12, 28, 10, 0), "tgl_nota": None, "pengaju": "Noriva", "vendor": "Karyawan A",
+          "item": "Gaji Desember 2026 (26)", "nominal": 2400000.0, "kategori": "Gaji & Tunjangan", "cara": "Transfer",
+          "rek": "", "catatan": "", "bukti": "", "periode": (2026, 12), "jenis": "gaji", "transfer": 2400000.0}
+    g2 = {"ts": dt.datetime(2026, 12, 28, 10, 5), "tgl_nota": None, "pengaju": "Noriva", "vendor": "Karyawan B",
+          "item": "Gaji Desember 2026 (26)", "nominal": 3000000.0, "kategori": "Gaji & Tunjangan", "cara": "Transfer",
+          "rek": "", "catatan": "", "bukti": "", "periode": (2026, 12), "jenis": "gaji", "transfer": 3000000.0}
+    items = [g1, g2]
+    bca = [
+        {"date": dt.datetime(2026, 12, 28), "desc": "TRSF KARYAWAN A", "typ": "DB", "amt": 2400000.0, "bruto": 2400000.0, "mdr": 0, "kat": "Pengeluaran (lihat Transaksi)", "note": ""},
+        {"date": dt.datetime(2026, 12, 28), "desc": "TRSF KARYAWAN B", "typ": "DB", "amt": 3000000.0, "bruto": 3000000.0, "mdr": 0, "kat": "Pengeluaran (lihat Transaksi)", "note": ""},
+    ]
+    hgfin.reconcile(items, bca, 2026, 12)
+    assert len(items) == 2
+    assert all(i["bca"] is not None for i in items)
+    assert sum(i["nominal"] for i in items) == 5400000.0
+
+    # 5) duplicate form submission detection
+    dup_rows = [
+        {"ts": dt.datetime(2026, 12, 5, 9, 0), "vendor": "Toko Kopi", "nominal": 500000.0, "jenis": "belanja", "kategori": "COGS - Bahan Minuman", "bukti": "x"},
+        {"ts": dt.datetime(2026, 12, 5, 9, 10), "vendor": "toko kopi", "nominal": 500000.0, "jenis": "belanja", "kategori": "COGS - Bahan Minuman", "bukti": "x"},
+    ]
+    hgfin.detect_duplicates(dup_rows)
+    assert not dup_rows[0].get("duplikat") and dup_rows[1].get("duplikat")
+    hgfin.flag(dup_rows[1], 2026, 12)
+    assert dup_rows[1]["status"] == "Perlu review" and "duplikat" in dup_rows[1]["catatan"].lower()
+
+
+def test_audit_and_apply_review():
+    import audit_review
+    import apply_review
+
+    payload = {
+        "write": [
+            {"range": "Transaksi!A5:M6", "values": [
+                ["2026-12-01", "2026-12-01", "Noriva", "Vendor A", "Item A", 100000, "COGS - Bahan Makanan", "OK", "", "Ref 1", "", "", "Ya"],
+                ["2026-12-02", "2026-12-02", "Noriva", "Vendor B", "Item B", 750000, "Belum dikategorikan", "Perlu review", "Kategori belum jelas.", "Ref 2", '=HYPERLINK("https://drive.google.com/open?id=1AbCdEfGhIjKlMnOp","Buka bukti")', "", "Ya"],
+            ]},
+            {"range": "'Mutasi BCA'!A5:I5", "values": [
+                ["2026-12-03", "TRSF CR RANDOM", "CR", 500000, 500000, 0, "Perlu review", "Uang masuk di luar POS.", ""],
+            ]},
+        ]
+    }
+    rev = audit_review.extract_review_items(payload)
+    assert len(rev["transaksi"]) == 1 and rev["transaksi"][0]["row"] == 6
+    assert rev["transaksi"][0]["drive_file_id"] == "1AbCdEfGhIjKlMnOp"
+    assert len(rev["mutasi"]) == 1 and rev["mutasi"][0]["row"] == 5
+
+    updates = apply_review.build_updates([
+        {"tab": "Transaksi", "row": 6, "kategori": "COGS - Bahan Minuman", "status": "OK"},
+        {"tab": "Mutasi BCA", "row": 5, "kategori": "Pendapatan kelas yoga"},
+    ])
+    assert updates == [
+        {"range": "Transaksi!G6:H6", "values": [["COGS - Bahan Minuman", "OK"]]},
+        {"range": "'Mutasi BCA'!G5", "values": [["Pendapatan kelas yoga"]]},
+    ]
+    try:
+        apply_review.build_updates([{"tab": "Transaksi", "row": 6, "kategori": "Kategori Ngawur", "status": "OK"}])
+        assert False, "Should have raised ValueError for invalid category"
+    except ValueError as exc:
+        assert "tidak ada di config.json" in str(exc)
 
 
 if __name__ == "__main__":
@@ -179,4 +308,8 @@ if __name__ == "__main__":
     test_parse_laba_rugi_rows()
     test_tulis_ringkasan_bulanan_creates_and_updates()
     test_cli_flags()
-    print("OK: sheets, arsip, ringkasan bulanan, CLI flags")
+    test_formatted_number_parsing_and_env_ids()
+    test_cli_backend_operations()
+    test_hgfin_accuracy_fixes()
+    test_audit_and_apply_review()
+    print("OK: sheets, cli backend, hgfin fixes, audit_review, apply_review")

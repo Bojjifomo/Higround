@@ -31,7 +31,7 @@ def d(x):
     return x.strftime("%Y-%m-%d") if x else ""
 
 
-def main(month, form_online=False, tulis=False):
+def main(month, form_online=False, tulis=False, backend="auto"):
     year, mon = map(int, month.split("-"))
     src = DATA / month
     bca = hgfin.parse_bca(src / "bca.csv", year, mon)
@@ -39,17 +39,19 @@ def main(month, form_online=False, tulis=False):
 
     sheets = None
     ids = None
+    resolved_backend = None
     if form_online or tulis:
         import sheets as _sheets
         sheets = _sheets
         ids = sheets.load_ids()
+        resolved_backend = sheets.resolve_backend(backend)
 
     items = []
     if (src / "manual.json").exists():
         items += hgfin.manual_items(json.loads((src / "manual.json").read_text()))
     history = []
     if form_online:
-        history = hgfin.parse_form_v2(sheets.baca_form(ids))
+        history = hgfin.parse_form_v2(sheets.baca_form(ids, backend=resolved_backend))
     else:
         form_csv = next((p for p in (src / "form.csv", src / "form_v2.csv") if p.exists()), src / "form_v2.csv")
         form_json = src / "form_v2.json"
@@ -60,6 +62,7 @@ def main(month, form_online=False, tulis=False):
     items += history
     hgfin.reconcile(items, bca, year, mon)
     rows = [i for i in items if hgfin.in_month(i, year, mon)]
+    hgfin.detect_duplicates(rows)
     for i in rows:
         hgfin.flag(i, year, mon)
     rows.sort(key=lambda i: (i["bca"] or i["ts"]) if "bca" in i else i["ts"])
@@ -91,7 +94,7 @@ def main(month, form_online=False, tulis=False):
                                                  [luna["invoice"]], [luna["void"]]]},
         {"range": "Transaksi!A5:M" + str(4 + max(len(trx), 1)), "values": trx or [[""] * 13]},
         {"range": f"Transaksi!L{5 + len(trx)}:L{MAXROW}", "values": helper_trx},
-        {"range": "'Mutasi BCA'!A5:I" + str(4 + len(mut)), "values": mut},
+        {"range": "'Mutasi BCA'!A5:I" + str(4 + max(len(mut), 1)), "values": mut or [[""] * 9]},
     ]
     for k, cell in LUNA_TIPE.items():
         write.append({"range": f"Penjualan!{cell}", "values": [[luna["tipe"].get(k, 0)]]})
@@ -117,24 +120,31 @@ def main(month, form_online=False, tulis=False):
     fee = sum(b["amt"] for b in bca if b["kat"] == "Biaya bank")
     prev = sum(b["amt"] for b in bca if b["kat"] == "Bayar pengajuan bulan lalu")
     ya = tot(lambda i: tercatat(i) == "Ya")
-    print(f"Periode LunaPOS {luna['start']:%d/%m}-{luna['end']:%d/%m/%Y}, total {luna['total']:,.0f}")
+    is_draft = (luna["end"].day < days) or (luna["start"].day > 1)
+    has_gaji = any(i["kategori"] == "Gaji & Tunjangan" for i in rows)
+    dup_count = sum(1 for i in rows if i.get("duplikat"))
+    print(f"Periode LunaPOS {luna['start']:%d/%m}-{luna['end']:%d/%m/%Y}{' (DRAF bulan berjalan)' if is_draft else ' (penuh)'}, total {luna['total']:,.0f}")
     print(f"Transaksi {len(rows)} baris, total {tot(lambda i: True):,.0f}; perlu review {sum(i['status'] == RV for i in rows)}")
     print(f"Mutasi {len(bca)} baris. Cek: keluar {db:,.0f} - biaya {fee:,.0f} - pengajuan lalu {prev:,.0f} "
           f"- tercatat {ya:,.0f} = {db - fee - prev - ya:,.0f}")
     print(f"Aset aktif {len(aset)}. Payload: {src / 'payload.json'}")
+    if not has_gaji:
+        print("INFO: belum ada pengajuan gaji bulan ini; Laba Rugi memakai estimasi gaji acuan pro-rata.")
+    if dup_count:
+        print(f"PERHATIAN: terdeteksi {dup_count} kemungkinan duplikat pengajuan form (ditandai Perlu review).")
     if unknown:
         print("PERHATIAN: metode/tipe LunaPOS baru, belum dipetakan:", unknown)
 
     if tulis:
-        prev_period = sheets.periode_sheet_saat_ini(ids)
+        prev_period = sheets.periode_sheet_saat_ini(ids, backend=resolved_backend)
         if prev_period and prev_period != (year, mon):
             prev_label = sheets.bulan_label(*prev_period)
-            archived = sheets.arsip_bulan_lalu(ids, prev_label)
+            archived = sheets.arsip_bulan_lalu(ids, prev_label, backend=resolved_backend)
             if archived:
                 print(f"Arsip bulan lalu dibuat: {', '.join(archived)}")
-        sheets.tulis_payload(ids, payload)
-        summary = sheets.tulis_ringkasan_bulanan(ids, month)
-        print(f"Ditulis ke Google Sheet. Ringkasan Bulanan baris {summary['row_index']} ({summary['label']}): "
+        sheets.tulis_payload(ids, payload, backend=resolved_backend)
+        summary = sheets.tulis_ringkasan_bulanan(ids, month, backend=resolved_backend)
+        print(f"Ditulis ke Google Sheet ({resolved_backend}). Ringkasan Bulanan baris {summary['row_index']} ({summary['label']}): "
               f"Laba sebelum pajak Rp{summary['laba_sebelum_pajak']:,.0f}")
         for lbl, val in summary["selisih"]:
             print(f"  {lbl}: {val:,.0f}")
@@ -149,9 +159,11 @@ def parse_args(argv=None):
                    help="Ambil Purchasing Form langsung dari Google Sheets ('Form Responses 2') alih-alih CSV lokal")
     p.add_argument("--tulis", action="store_true",
                    help="Arsipkan bulan sebelumnya jika berbeda, tulis payload ke sheet laporan, dan update Ringkasan Bulanan")
+    p.add_argument("--backend", choices=("auto", "gspread", "cli"), default="auto",
+                   help="Backend Google Sheets: auto (default: gspread jika ada google-key.json, else gsheets CLI), gspread, atau cli")
     return p.parse_args(argv)
 
 
 if __name__ == "__main__":
     args = parse_args()
-    main(args.month, form_online=args.form_online, tulis=args.tulis)
+    main(args.month, form_online=args.form_online, tulis=args.tulis, backend=args.backend)

@@ -29,7 +29,7 @@ V = [H,
 items = hgfin.parse_form_v2(V)
 assert [i["kategori"] for i in items] == ["COGS - Bahan Minuman", "Utilities", "COGS - Packaging",
                                          "Gaji & Tunjangan", "Aset (disusutkan)"], [i["kategori"] for i in items]
-assert items[3]["nominal"] == 2500000 and items[3]["periode"] == (2026, 12)
+assert items[3]["nominal"] == 2400000 and items[3]["periode"] == (2026, 12)
 bca = [{"date": dt.datetime(2026, 12, 3), "desc": "TRSF E-BANKING DB WILNARDO", "typ": "DB", "amt": 22000.0,
         "bruto": 22000.0, "mdr": 0, "kat": "Pengeluaran (lihat Transaksi)", "note": ""},
        {"date": dt.datetime(2026, 12, 6), "desc": "TRSF E-BANKING DB TOKO MESIN", "typ": "DB", "amt": 12000000.0,
