@@ -1,15 +1,16 @@
 """Turn one month's inputs into the cell payloads for the Higround P&L Google Sheet.
 
-    python run_month.py 2026-12            # reads data/2026-12/, writes data/2026-12/payload.json
+    python run_month.py 2026-12                        # reads data/2026-12/, writes data/2026-12/payload.json
+    python run_month.py 2026-12 --form-online          # baca Purchasing Form langsung dari Google Sheets
+    python run_month.py 2026-12 --form-online --tulis  # arsip bulan lalu, tulis ke sheet, update Ringkasan Bulanan
 
 payload.json holds {"clear": [...ranges], "write": [{"range": ..., "values": [[...]]}, ...]}.
-Claude writes it to the sheet with the Google Sheets connector (see README.md, step 4).
 """
+import argparse
 import calendar
 import csv
 import datetime as dt
 import json
-import sys
 from pathlib import Path
 
 import hgfin
@@ -30,22 +31,32 @@ def d(x):
     return x.strftime("%Y-%m-%d") if x else ""
 
 
-def main(month):
+def main(month, form_online=False, tulis=False):
     year, mon = map(int, month.split("-"))
     src = DATA / month
     bca = hgfin.parse_bca(src / "bca.csv", year, mon)
     luna = hgfin.parse_luna(src / "luna.pdf")
 
+    sheets = None
+    ids = None
+    if form_online or tulis:
+        import sheets as _sheets
+        sheets = _sheets
+        ids = sheets.load_ids()
+
     items = []
     if (src / "manual.json").exists():
         items += hgfin.manual_items(json.loads((src / "manual.json").read_text()))
     history = []
-    form_csv = next((p for p in (src / "form.csv", src / "form_v2.csv") if p.exists()), src / "form_v2.csv")
-    form_json = src / "form_v2.json"
-    if form_csv.exists():  # Google Sheets > File > Download > CSV of tab 'Form Responses 2'
-        history = hgfin.parse_form_v2(list(csv.reader(open(form_csv, encoding="utf-8-sig"))))
-    elif form_json.exists():
-        history = hgfin.parse_form_v2(json.loads(form_json.read_text()))
+    if form_online:
+        history = hgfin.parse_form_v2(sheets.baca_form(ids))
+    else:
+        form_csv = next((p for p in (src / "form.csv", src / "form_v2.csv") if p.exists()), src / "form_v2.csv")
+        form_json = src / "form_v2.json"
+        if form_csv.exists():  # Google Sheets > File > Download > CSV of tab 'Form Responses 2'
+            history = hgfin.parse_form_v2(list(csv.reader(open(form_csv, encoding="utf-8-sig"))))
+        elif form_json.exists():
+            history = hgfin.parse_form_v2(json.loads(form_json.read_text()))
     items += history
     hgfin.reconcile(items, bca, year, mon)
     rows = [i for i in items if hgfin.in_month(i, year, mon)]
@@ -114,6 +125,33 @@ def main(month):
     if unknown:
         print("PERHATIAN: metode/tipe LunaPOS baru, belum dipetakan:", unknown)
 
+    if tulis:
+        prev_period = sheets.periode_sheet_saat_ini(ids)
+        if prev_period and prev_period != (year, mon):
+            prev_label = sheets.bulan_label(*prev_period)
+            archived = sheets.arsip_bulan_lalu(ids, prev_label)
+            if archived:
+                print(f"Arsip bulan lalu dibuat: {', '.join(archived)}")
+        sheets.tulis_payload(ids, payload)
+        summary = sheets.tulis_ringkasan_bulanan(ids, month)
+        print(f"Ditulis ke Google Sheet. Ringkasan Bulanan baris {summary['row_index']} ({summary['label']}): "
+              f"Laba sebelum pajak Rp{summary['laba_sebelum_pajak']:,.0f}")
+        for lbl, val in summary["selisih"]:
+            print(f"  {lbl}: {val:,.0f}")
+        if summary["errors"]:
+            print("PERHATIAN: ada error rumus di Laba Rugi:", summary["errors"])
+
+
+def parse_args(argv=None):
+    p = argparse.ArgumentParser(description="Susun payload (dan opsional tulis) laporan laba rugi bulanan Higround.")
+    p.add_argument("month", help="Bulan laporan dalam format YYYY-MM, misalnya 2026-12")
+    p.add_argument("--form-online", action="store_true",
+                   help="Ambil Purchasing Form langsung dari Google Sheets ('Form Responses 2') alih-alih CSV lokal")
+    p.add_argument("--tulis", action="store_true",
+                   help="Arsipkan bulan sebelumnya jika berbeda, tulis payload ke sheet laporan, dan update Ringkasan Bulanan")
+    return p.parse_args(argv)
+
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    args = parse_args()
+    main(args.month, form_online=args.form_online, tulis=args.tulis)
