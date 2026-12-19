@@ -25,7 +25,7 @@ Baca dulu: `finance/README.md` (aturan pencatatan, kontrak tata letak sheet), `f
    - `arsip_bulan_lalu(ids, label)`: sebelum menulis bulan baru, duplikat tab `Laba Rugi` dan `Transaksi` menjadi `LR <Bulan Tahun>` dan `Trx <Bulan Tahun>`, lalu ubah isinya jadi nilai (paste values), supaya satu spreadsheet menyimpan semua bulan.
 2. **Opsi di `run_month.py`**: `--form-online` (pakai `baca_form` alih-alih CSV) dan `--tulis` (jalankan arsip lalu `tulis_payload`). Tanpa opsi, perilaku tetap seperti sekarang (hanya membuat payload dan ringkasan).
 3. **Tab `Ringkasan Bulanan`** di sheet laporan: satu baris per bulan (penjualan bersih, COGS, laba kotor, beban, laba sebelum pajak, food cost %, labor %, prime cost %), ditambahkan saat `--tulis`.
-4. Ganti nama branch utama repo dari `claude/lucid-meitner-sectkx` menjadi `main`.
+4. Branch utama repo sudah diganti dari `claude/lucid-meitner-sectkx` menjadi `main`.
 
 ## Syarat selesai
 

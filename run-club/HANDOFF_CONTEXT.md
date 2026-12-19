@@ -31,9 +31,9 @@ Dokumen ini merangkum 100% konteks, keputusan desain, arsitektur, aturan repo pu
 
 ---
 
-## 2. Status Terkini Kodebase (`claude/lucid-meitner-sectkx`)
+## 2. Status Terkini Kodebase (`main`)
 
-Branch utama repo: **`claude/lucid-meitner-sectkx`**.  
+Branch utama repo: **`main`** *(sebelumnya `claude/lucid-meitner-sectkx`)*.  
 App Next.js berada di: **`run-club/apps/web`**.
 
 ### Fitur yang Sudah Dibangun & Live
@@ -87,13 +87,15 @@ App Next.js berada di: **`run-club/apps/web`**.
 ## 4. Infrastruktur & Cara Deploy di Mac Mini
 
 - **Host produksi**: Mac mini (running Next.js di port `3000`, diekspos lewat Tailscale Funnel HTTPS).
-- **Folder produksi di Mac mini**: `~/higround-runclub-web/run-club/apps/web` (branch `claude/lucid-meitner-sectkx`).
+- **Folder produksi di Mac mini**: `~/higround-runclub-web/run-club/apps/web` (branch `main`).
 - **Process manager**: **PM2** dengan nama app **`runclub`** (auto-start via launchd).
   - *Catatan*: Jangan suruh user menjalankan `npm run start` manual karena port `3000` sudah dipegang PM2 `runclub`.
 - **Command update standar di Mac mini setelah push ke GitHub**:
   ```bash
-  cd ~/higround-runclub-web && git pull origin claude/lucid-meitner-sectkx && cd run-club/apps/web && npm ci && npm run build && pm2 restart runclub --update-env
+  ~/higround-runclub-web/run-club/ops/deploy-macmini.sh
   ```
+  *(atau manual: `cd ~/higround-runclub-web && git pull origin main && cd run-club/apps/web && npm ci && npm run build && pm2 restart runclub --update-env`)*
+- **Daily cron sync & healthcheck (`launchd`)**: lihat `run-club/ops/README.md` (`./run-club/ops/install-launchd.sh` memasang daily sync 00:05 WIB + healthcheck 15 menit).
 - **Env produksi**: `.env.local` sudah terpasang di Mac mini (Supabase, `NEXT_PUBLIC_SITE_URL`, Intervals.icu, dan Strava Direct OAuth).
 
 ---
@@ -102,4 +104,4 @@ App Next.js berada di: **`run-club/apps/web`**.
 
 - Baca `run-club/CLAUDE.md`, `run-club/HANDOFF_CONTEXT.md` (file ini), `run-club/REVISI_ROADMAP_V4.md`, dan `run-club/SPEC.md`.
 - Gunakan gaya komunikasi Bahasa Indonesia santai ("gue/lu"), ringkas, langsung ke poin, dan jujur soal trade-off teknis.
-- Setiap selesai perubahan kode: jalankan `npm test && npm run typecheck && npm run lint && npm run build`, pastikan tidak ada secret/vendor assets yang ikut ter-stage, push ke `claude/lucid-meitner-sectkx`, lalu berikan 1 baris command update Mac mini ke user.
+- Setiap selesai perubahan kode: jalankan `npm test && npm run typecheck && npm run lint && npm run build`, pastikan tidak ada secret/vendor assets yang ikut ter-stage, push ke `main`, lalu berikan 1 baris command update Mac mini ke user.
